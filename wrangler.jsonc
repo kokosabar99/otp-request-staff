@@ -1,6 +1,6 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "otpstaff",
+  "name": "otp-request-staff",
   "pages_build_output_dir": "./pages-dist",
   "compatibility_date": "2026-11-16",
   "compatibility_flags": [
