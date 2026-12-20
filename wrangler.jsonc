@@ -1,4 +1,4 @@
-{
+﻿{
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "otp-request-staff",
   "pages_build_output_dir": "./pages-dist",
@@ -8,5 +8,11 @@
   ],
   "vars": {
     "DB_SCHEMA": "otp_dashboard"
-  }
+  },
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "61db0f46ee3b46848a950472457d8cb7"
+    }
+  ]
 }

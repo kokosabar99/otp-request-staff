@@ -514,9 +514,10 @@ export async function api(request,env,sql){
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(request);
- if(p==='/api/health')return json({configured:!!env.DATABASE_URL,service:'WDBOS'});
- if(!env.DATABASE_URL)return json({error:'Database Neon belum dihubungkan.',code:'NOT_CONFIGURED'},503);
- try {return await api(request,env,schemaClient(neon(env.DATABASE_URL),env.DB_SCHEMA));}catch(e){
+ if(p==='/api/health')return json({configured:!!env.DATABASE_URL||!!env.HYPERDRIVE,service:'WDBOS'});
+ if(!env.DATABASE_URL&&!env.HYPERDRIVE)return json({error:'Database belum dihubungkan.',code:'NOT_CONFIGURED'},503);
+ const dbUrl=env.HYPERDRIVE?env.HYPERDRIVE.connectionString:env.DATABASE_URL;
+ try {return await api(request,env,schemaClient(neon(dbUrl),env.DB_SCHEMA));}catch(e){
   const status=e.status||(e.code==='40001'?409:e.code==='23505'?409:e.code==='23503'?400:500);
   if(status===500)console.error(JSON.stringify({message:'api_error',path:p,code:e.code||'internal'}));
   return json({error:e.status?e.message:e.code==='40001'?'Jadwal sedang diubah oleh pengguna lain. Muat ulang dan coba lagi.':e.code==='23505'?'Data sudah digunakan.':e.code==='23503'?'Data masih digunakan atau referensi tidak tersedia.':'Server mengalami kendala. Periksa konfigurasi database dan log.'},status);
