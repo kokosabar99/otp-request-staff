@@ -516,8 +516,20 @@ export default {async fetch(request,env){
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(request);
  if(p==='/api/health')return json({configured:!!env.DATABASE_URL||!!env.HYPERDRIVE,service:'WDBOS'});
  if(!env.DATABASE_URL&&!env.HYPERDRIVE)return json({error:'Database belum dihubungkan.',code:'NOT_CONFIGURED'},503);
- const dbUrl=env.HYPERDRIVE?env.HYPERDRIVE.connectionString:env.DATABASE_URL;
- try {return await api(request,env,schemaClient(neon(dbUrl),env.DB_SCHEMA));}catch(e){
+ let sqlClient;
+ if(env.HYPERDRIVE){
+  const{Pool,neonConfig}=await import('@neondatabase/serverless');
+  neonConfig.poolQueryViaFetch=true;
+  const pool=new Pool({connectionString:env.HYPERDRIVE.connectionString});
+  const pgSql={
+   query:(q,params=[])=>pool.query(q,params).then(r=>r.rows),
+   transaction:async(queries,opts)=>{const client=await pool.connect();try{await client.query('BEGIN'+(opts?.isolationLevel?' ISOLATION LEVEL '+opts.isolationLevel:''));const results=[];for(const{q,params=[]}of queries)results.push((await client.query(q,params)).rows);await client.query('COMMIT');return results;}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}}
+  };
+  sqlClient=schemaClient(pgSql,env.DB_SCHEMA);
+ }else{
+  sqlClient=schemaClient(neon(env.DATABASE_URL),env.DB_SCHEMA);
+ }
+ try {return await api(request,env,sqlClient);}catch(e){
   const status=e.status||(e.code==='40001'?409:e.code==='23505'?409:e.code==='23503'?400:500);
   if(status===500)console.error(JSON.stringify({message:'api_error',path:p,code:e.code||'internal'}));
   return json({error:e.status?e.message:e.code==='40001'?'Jadwal sedang diubah oleh pengguna lain. Muat ulang dan coba lagi.':e.code==='23505'?'Data sudah digunakan.':e.code==='23503'?'Data masih digunakan atau referensi tidak tersedia.':'Server mengalami kendala. Periksa konfigurasi database dan log.'},status);
