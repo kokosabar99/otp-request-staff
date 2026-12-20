@@ -1,0 +1,185 @@
+import {test} from 'node:test';
+import {installButtonFeedback} from '../public/ui-feedback.js';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFile} from 'node:fs/promises';
+import * as policy from '../public/otp-policy.js';
+import * as leave from '../public/leave-rules.js';
+import * as attendance from '../public/attendance-rules.js';
+import {parseOtpUri,clipboardImage,readQrFrame} from '../public/qr-import.js';
+import {buildMigrationBatches,decodeMigrationUri} from '../public/otp-migration.js';
+import {buildOtpAuthUri,qrExportDocument,svgImageUrl} from '../public/otp-export.js';
+import {createRequestNotifier} from '../public/desktop-notifications.js';
+async function context(Clock=Date){
+ const source=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace('\nboot();','');
+ const ctx=vm.createContext({installButtonFeedback,...policy,...leave,...attendance,createRequestNotifier,buildOtpAuthUri,qrExportDocument,svgImageUrl,buildMigrationBatches,decodeMigrationUri,parseOtpUri,clipboardImage,readQrFrame,console,Date:Clock,URLSearchParams,crypto,window:{addEventListener(){}},document:{addEventListener(){},querySelectorAll(){return[]},hidden:false},setInterval(){},setTimeout(){},clearTimeout(){},clearInterval(){}});
+ vm.runInContext(source,ctx);vm.runInContext(await readFile(new URL('./fixtures/staff-state.js',import.meta.url),'utf8'),ctx);return ctx;
+}
+test('live code is visible to manager in pending and management, hidden before staff approval and after expiry',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();demo=true;managerUser=state.user.id;managerCodes.set('a2',{code:'654321',expiresAt:Date.now()+20000});`,ctx);
+ const pending=vm.runInContext(`requestItem(state.requests[0],true)`,ctx);assert(pending.includes('654321'));assert.match(pending,/Kode berganti dalam \d+ detik/);assert(pending.includes('Setujui'));
+ const grid=vm.runInContext('otpPage(false)',ctx);assert(grid.includes('management-grid'));assert(grid.includes('654321'));
+ vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='CS LC';`,ctx);
+ assert(!vm.runInContext(`requestItem(state.requests[0])`,ctx).includes('654321'));assert(!vm.runInContext(`otpPage(true)`,ctx).includes('654321'));
+ vm.runInContext(`state.user=state.staff[0];managerCodes.get('a2').expiresAt=Date.now()-1;`,ctx);assert(!vm.runInContext(`requestItem(state.requests[0],true)`,ctx).includes('654321'));
+});
+
+test('night attendance survives midnight and resets at noon; morning resets at midnight without deleting history',async()=>{
+ let now=Date.parse('2026-11-16T23:59:59+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`state=demoSeed();normalizeDemo();demo=true;page='dashboard';state.attendance=[{id:'night',staff_id:state.staff[0].id,shift_id:'malam',work_date:'2026-11-16',clock_in:'2026-11-16T19:45:00+07:00',clock_out:null,late_minutes:0},{id:'morning',staff_id:state.staff[1].id,shift_id:'pagi',work_date:'2026-11-16',clock_in:'2026-11-16T07:45:00+07:00'}];globalThis.draws=0;renderPage=()=>{draws++;};`,ctx);
+ assert.equal(vm.runInContext('attToday().length',ctx),2);
+ const history=vm.runInContext('JSON.stringify(state.attendance)',ctx);
+ now=Date.parse('2026-11-17T00:00:00+07:00');vm.runInContext('checkDayRollover()',ctx);
+ assert.equal(vm.runInContext('draws',ctx),1);assert.equal(vm.runInContext('attToday().length',ctx),1);
+ now=Date.parse('2026-11-17T07:45:00+07:00');assert.equal(vm.runInContext('attToday().length',ctx),1);
+ vm.runInContext('checkDayRollover()',ctx);assert.equal(vm.runInContext('draws',ctx),1);
+ now=Date.parse('2026-11-17T11:59:59+07:00');assert.equal(vm.runInContext('attToday().length',ctx),1);
+ now=Date.parse('2026-11-17T12:00:00+07:00');vm.runInContext('checkDayRollover()',ctx);
+ assert.equal(vm.runInContext('draws',ctx),2);assert.equal(vm.runInContext('attToday().length',ctx),0);
+ assert.equal(vm.runInContext('JSON.stringify(state.attendance)',ctx),history);
+});
+test('pending approval switches from green to locked red at 10 seconds and reopens for new code',async()=>{
+ let now=Date.now();class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);vm.runInContext(`state=demoSeed();normalizeDemo();demo=true;managerUser=state.user.id;managerCodes.set('a2',{code:'654321',expiresAt:Date.now()+11000});`,ctx);
+ assert(vm.runInContext('canApproveRequest(state.requests[0])',ctx));let html=vm.runInContext('requestItem(state.requests[0],true)',ctx);assert(html.includes('otp-safe'));assert(!/approval-button[^>]*disabled/.test(html));
+ now+=1000;assert(!vm.runInContext('canApproveRequest(state.requests[0])',ctx));html=vm.runInContext('requestItem(state.requests[0],true)',ctx);assert(html.includes('otp-critical'));assert(html.includes('10 detik'));assert(/approval-button[^>]*disabled/.test(html));
+ now+=1000;assert(!vm.runInContext('canApproveRequest(state.requests[0])',ctx));
+ now+=9000;html=vm.runInContext('requestItem(state.requests[0],true)',ctx);assert(!html.includes('654321'));assert(!vm.runInContext('canApproveRequest(state.requests[0])',ctx));
+ vm.runInContext(`managerCodes.set('a2',{code:'123456',expiresAt:Date.now()+30000});`,ctx);assert(vm.runInContext('canApproveRequest(state.requests[0])',ctx));html=vm.runInContext('requestItem(state.requests[0],true)',ctx);assert(html.includes('otp-safe'));assert(html.includes('123456'));
+ const dashboardHtml=vm.runInContext('dashboard()',ctx);assert(dashboardHtml.indexOf('pending-refresh')<dashboardHtml.indexOf('data-request-id='));
+});
+
+test('dashboard shows ON TIME until the end of shift starting minute, then red TERLAMBAT and seconds',async()=>{
+ const ctx=await context();vm.runInContext(`state=demoSeed();normalizeDemo();state.user=state.staff[0];state.attendance=[{staff_id:state.user.id,shift_id:'pagi',work_date:today(),clock_in:today()+'T07:45:59+07:00',late_minutes:0}];`,ctx);
+ let html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('ON TIME'));assert(!html.includes('TERLAMBAT'));assert(html.includes('07:45:59'));
+ vm.runInContext(`state.attendance[0].clock_in=today()+'T07:46:00+07:00'`,ctx);html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('pill danger">TERLAMBAT'));assert(html.includes('07:46:00'));
+ html=vm.runInContext('shiftPage()',ctx);assert(!html.includes('Toleransi'));assert(html.includes('07:45:00'));assert(html.includes('19:45:00'));
+});
+
+test('management provides per-account copy and selection, request screen has no QR export controls',async()=>{
+ const ctx=await context();vm.runInContext(`state=demoSeed();normalizeDemo();managerUser=state.user.id;managerCodes.set('a1',{code:'123456',expiresAt:Date.now()+30000});`,ctx);
+ let html=vm.runInContext('otpPage(false)',ctx);assert(html.includes('Salin OTP'));assert(html.includes('otp-export-select'));assert(html.includes('otp-select-all'));assert(html.includes('export-otp'));
+ vm.runInContext(`exportSelection.add('a1');`,ctx);html=vm.runInContext('otpPage(false)',ctx);assert(html.includes('1 dipilih'));assert(html.includes('is-selected'));
+ vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='CS LC';`,ctx);html=vm.runInContext('otpPage(true)',ctx);assert(!html.includes('otp-export-select'));assert(!html.includes('export-otp'));assert(!html.includes('copy-account-otp'));
+});
+
+test('closing camera scanner stops every track and releases video stream',async()=>{
+ const ctx=await context();vm.runInContext(`globalThis.stopped=0;globalThis.video={srcObject:'stream',hidden:false};globalThis.cameraButton={innerHTML:''};document.querySelector=s=>s==='#qr-video'?video:s==='#qr-camera'?cameraButton:null;qrCameraStream={getTracks:()=>[{stop:()=>stopped++},{stop:()=>stopped++}]};stopQrCamera();`,ctx);assert.equal(vm.runInContext('stopped',ctx),2);assert.equal(vm.runInContext('qrCameraStream',ctx),null);assert.equal(vm.runInContext('video.srcObject',ctx),null);assert(vm.runInContext('video.hidden',ctx));
+});
+
+test('import preview shows names and required assignments, allows completed assignments from partial transfers, and ignores duplicate scans',async()=>{
+ const ctx=await context();ctx.testBatches=buildMigrationBatches(Array.from({length:11},(_,i)=>({label:'Import '+i,uri:buildOtpAuthUri({label:'Import '+i,issuer:'Test'},'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ')})),{batchId:100});
+ vm.runInContext(`state=demoSeed();normalizeDemo();globalThis.nodes={'#qr-note':{textContent:''},'#qr-results':{innerHTML:''},'#modal-form [type="submit"]':{disabled:true,textContent:''}};document.querySelector=s=>nodes[s]||null;qrImportSession={entries:[],seen:new Set(),batches:new Map(),reading:false};acceptImportedQr(qrImportSession,testBatches[0].uri);`,ctx);
+ assert.equal(vm.runInContext('qrImportSession.entries.length',ctx),10);assert(vm.runInContext(`nodes['#qr-results'].innerHTML.includes('Import 0')`,ctx));assert(vm.runInContext(`nodes['#qr-results'].innerHTML.includes('Nama Staff')`,ctx));assert(vm.runInContext(`nodes['#modal-form [type="submit"]'].disabled`,ctx));
+ vm.runInContext("qrImportSession.owner='__all__';qrImportSession.category='admin';qrImportSession.entries.forEach(e=>{e.owner_id='__all__';e.category_id='admin';});renderImportResults(qrImportSession);",ctx);assert(!vm.runInContext(`nodes['#modal-form [type="submit"]'].disabled`,ctx));
+ vm.runInContext('acceptImportedQr(qrImportSession,testBatches[0].uri);acceptImportedQr(qrImportSession,testBatches[1].uri);',ctx);assert.equal(vm.runInContext('qrImportSession.entries.length',ctx),11);assert(!vm.runInContext(`nodes['#modal-form [type="submit"]'].disabled`,ctx));assert(!vm.runInContext(`nodes['#qr-results'].innerHTML.includes('GEZDGNBV')`,ctx));
+});
+test('mobile navigation and menu preserve staff permissions and expose all manager menus',async()=>{
+ const ctx=await context();vm.runInContext(`state=demoSeed();normalizeDemo();page='dashboard';`,ctx);
+ let html=vm.runInContext('mobileNavigation()',ctx);assert(html.includes('data-page="dashboard"'));assert(html.includes('data-page="attendance"'));assert(html.includes('data-page="request"'));assert(html.includes('data-page="live-chat"'));assert(html.includes('mobile-nav-count:5'));
+ vm.runInContext(`modal=(title,body)=>{globalThis.menuHtml=body;};mobileMenu();`,ctx);assert(vm.runInContext(`menuHtml.includes('KELOLA OTP')&&menuHtml.includes('WHITELIST')&&menuHtml.includes('REKAP')`,ctx));
+ vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='KASIR';page='attendance';mobileMenu();`,ctx);html=vm.runInContext('mobileNavigation()',ctx);assert(!html.includes('data-page="dashboard"'));assert(html.includes('mobile-nav-count:4'));assert(html.includes('data-page="shift"'));assert(vm.runInContext(`!menuHtml.includes('KELOLA OTP')&&!menuHtml.includes('WHITELIST')`,ctx));assert(vm.runInContext(`menuHtml.includes('Pasang ke layar utama')`,ctx));
+ for(const role of ['CS LC','KASIR']){
+  ctx.staffRole=role;
+  vm.runInContext(`state.user.role=staffRole;mobileMenu();renderPage=()=>{};globalThis.appNode={};document.documentElement={dataset:{}};document.querySelector=()=>appNode;render();`,ctx);
+  assert(vm.runInContext(`menuHtml.includes('Ganti password')&&appNode.innerHTML.includes('data-action="password"')`,ctx));
+ }
+});
+
+test('staff SHIFT page shows morning and night assignments as read-only rows',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();state.user=state.staff[2];page='shift';
+ state.shiftRoster=[
+  {name:'Contoh Pagi',role:'CS LC',shift_name:'Pagi',start_time:'07:45:00',end_time:'19:45:00'},
+  {name:'Contoh Malam',role:'KASIR',shift_name:'Malam',start_time:'19:45:00',end_time:'07:45:00'}
+ ];
+ globalThis.mainNode={};document.querySelector=()=>mainNode;renderPage();`,ctx);
+ const html=vm.runInContext('mainNode.innerHTML',ctx);
+ assert.match(html,/Shift Pagi[\s\S]*Contoh Pagi[\s\S]*07:45:00 WIB[\s\S]*19:45:00 WIB[\s\S]*Shift Malam[\s\S]*Contoh Malam/);
+ assert.match(html,/<td>PAGI<\/td>/);
+ assert.match(html,/<td>MALAM<\/td>/);
+ assert.match(html,/<th>Nama staff<\/th><th>Role<\/th><th>Shift<\/th><th>Jam masuk<\/th><th>Jam pulang<\/th>/);
+ assert(!html.includes('edit-shift')&&!html.includes('add-shift'));
+ for(const role of ['CS LC','KASIR']){
+  ctx.staffRole=role;
+  vm.runInContext("state.user=state.staff.find(s=>s.role===staffRole);page='shift';renderPage();",ctx);
+  assert.match(vm.runInContext('mainNode.innerHTML',ctx),/Staff cuti[\s\S]*Shift Pagi/);
+  vm.runInContext(`state.leaves=[
+   {staff_id:'demo-active',staff_name:'Contoh Cuti',role:'CS LC',start_date:today(),end_date:today()},
+   {staff_id:'demo-upcoming',staff_name:'Cuti Besok',role:'KASIR',start_date:'2099-01-02',end_date:'2099-01-03'}
+  ];renderPage();`,ctx);
+  const shift=vm.runInContext('mainNode.innerHTML',ctx);
+  assert.match(shift,/<th>Nama staff<\/th><th>Role<\/th><th>Mulai cuti<\/th><th>Sampai tanggal<\/th><th>Status<\/th>/);
+  assert.match(shift,/Contoh Cuti[\s\S]*Sedang cuti/);
+  assert.match(shift,/Cuti Besok[\s\S]*Terjadwal/);
+  vm.runInContext("page='attendance';renderPage();",ctx);
+  const attendance=vm.runInContext('mainNode.innerHTML',ctx);
+  assert.match(attendance,/Kehadiran saya/);
+  assert.doesNotMatch(attendance,/attendance-leave-card/);
+ }
+ for(const role of ['KAPTEN KASIR','CS LINE']){
+  ctx.staffRole=role;
+  vm.runInContext("state.user=state.staff.find(s=>s.role===staffRole);page='attendance';renderPage();",ctx);
+  const attendance=vm.runInContext('mainNode.innerHTML',ctx);
+  assert.match(attendance,/Kehadiran saya/);
+  assert.doesNotMatch(attendance,/Staff cuti/);
+  vm.runInContext("page='dashboard';renderPage();",ctx);
+  assert.match(vm.runInContext('mainNode.innerHTML',ctx),/Staff cuti/);
+ }
+});
+
+test('staff request button locks only the same OTP until its request expires',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();state.user=state.staff[2];
+ state.attendance=[{staff_id:state.user.id,clock_in:new Date().toISOString()}];
+ state.requests=[{staff_id:state.user.id,account_id:'a3',status:'pending',expires_at:new Date(Date.now()+300000).toISOString()}];
+ `,ctx);
+ const button=()=>vm.runInContext('requestAccountButton(state.accounts[2])',ctx);
+ assert.match(button(),/aria-haspopup="dialog".*Menunggu persetujuan/);
+ assert.doesNotMatch(button(),/disabled/);
+ await vm.runInContext(`modal=(title,body)=>{globalThis.warning={title,body};};sendOtpRequest('a3')`,ctx);
+ assert.match(vm.runInContext('warning.title',ctx),/masih menunggu/);
+ assert.match(vm.runInContext('warning.body',ctx),/Jangan kirim permintaan berulang/);
+ assert.doesNotMatch(vm.runInContext('warning.body',ctx),/<h3>/);
+ assert.doesNotMatch(vm.runInContext('requestAccountButton(state.accounts[1])',ctx),/disabled/);
+ vm.runInContext("state.requests[0].status='approved'",ctx);
+ assert.match(button(),/disabled.*Tunggu kedaluwarsa/);
+ vm.runInContext("state.requests[0].expires_at=new Date(Date.now()-1000).toISOString()",ctx);
+ assert.match(button(),/Minta kode/);
+ assert.doesNotMatch(button(),/disabled/);
+});
+
+test('menu visibility updates mobile navigation and falls back when every menu is hidden',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='KASIR';state.menuVisibility={'KASIR:attendance':false,'KASIR:live-chat':true};`,ctx);
+ const html=vm.runInContext('mobileNavigation()',ctx);
+ assert(!html.includes('data-page="attendance"'));
+ assert(html.includes('data-page="live-chat"'));
+ assert.equal(vm.runInContext('defaultPage()',ctx),'shift');
+ vm.runInContext(`state.menuVisibility=Object.fromEntries(navs.map(([id])=>['KASIR:'+id,false]));`,ctx);
+ assert.equal(vm.runInContext('defaultPage()',ctx),'');
+});
+
+test('Admin Master retains menu and Control Center visibility independently of role switches',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='KAPTEN KASIR';state.menuVisibility={'KAPTEN KASIR:dashboard':false,'KAPTEN KASIR:control-center':false};`,ctx);
+ assert.equal(vm.runInContext("allowedNav(['dashboard'])||canOpenControlCenter()",ctx),false);
+ vm.runInContext('state.isMasterAdmin=true',ctx);
+ assert.equal(vm.runInContext("allowedNav(['dashboard'])&&canOpenControlCenter()",ctx),true);
+});
+
+test('Kumpulan PK copies only the note body and enables PK for Kasir only when switched on',async()=>{
+ const ctx=await context();
+ let copied;
+ ctx.navigator={clipboard:{writeText(value){copied=value;}}};
+ vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='CS LC';page='pk';toast=()=>{};pkView={data:{notes:[{id:'n',title:'Judul PK',body:'aku sayang kamu'}]}};`,ctx);
+ await vm.runInContext("pkAction('pk-copy','n')",ctx);
+ assert.equal(copied,'aku sayang kamu');
+ vm.runInContext("state.user.role='KASIR';state.menuVisibility={'KASIR:pk':true};",ctx);
+ assert.equal(vm.runInContext("allowedNav(['pk'])",ctx),true);
+ vm.runInContext("state.menuVisibility={}",ctx);
+ assert.equal(vm.runInContext("allowedNav(['pk'])||canOpenControlCenter()",ctx),false);
+});

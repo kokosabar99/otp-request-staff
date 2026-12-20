@@ -1,0 +1,137 @@
+-- Blok SQL tunggal untuk SQL Editor Neon. Salin seluruh isi file.
+DO $$
+DECLARE
+ master_id uuid;
+BEGIN
+CREATE SCHEMA IF NOT EXISTS otp_dashboard;
+SET LOCAL search_path TO otp_dashboard, public;
+
+CREATE TABLE IF NOT EXISTS shifts (
+ id uuid PRIMARY KEY, name text NOT NULL UNIQUE CHECK(length(name) BETWEEN 1 AND 80),
+ start_time time NOT NULL, end_time time NOT NULL, tolerance integer NOT NULL DEFAULT 0 CHECK(tolerance BETWEEN 0 AND 180), active boolean NOT NULL DEFAULT true
+);
+CREATE TABLE IF NOT EXISTS staff (
+ id uuid PRIMARY KEY, name text NOT NULL CHECK(length(name) BETWEEN 1 AND 120), username text NOT NULL UNIQUE,
+ password_hash text NOT NULL, role text NOT NULL CHECK(role IN ('KAPTEN KASIR','CS LINE','CS LC','KASIR')),
+ shift_id uuid REFERENCES shifts(id), active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS whitelist (
+ id uuid PRIMARY KEY, name text NOT NULL UNIQUE, role text NOT NULL CHECK(role IN ('KAPTEN KASIR','CS LINE','CS LC','KASIR')),
+ shift_id uuid REFERENCES shifts(id), registered boolean NOT NULL DEFAULT false, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS sessions (
+ token_hash text PRIMARY KEY, staff_id uuid NOT NULL REFERENCES staff(id) ON DELETE CASCADE, expires_at timestamptz NOT NULL
+);
+CREATE TABLE IF NOT EXISTS login_limits (
+ key text PRIMARY KEY, attempts integer NOT NULL DEFAULT 1, window_start timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS attendance (
+ id uuid PRIMARY KEY, staff_id uuid NOT NULL REFERENCES staff(id), work_date date NOT NULL,
+ shift_id uuid NOT NULL REFERENCES shifts(id), clock_in timestamptz NOT NULL DEFAULT now(), clock_out timestamptz,
+ late_minutes integer NOT NULL DEFAULT 0, UNIQUE(staff_id,work_date)
+);
+CREATE TABLE IF NOT EXISTS categories (id uuid PRIMARY KEY, name text NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS otp_accounts (
+ id uuid PRIMARY KEY, label text NOT NULL, issuer text NOT NULL DEFAULT '', owner_id uuid REFERENCES staff(id),
+ category_id uuid NOT NULL REFERENCES categories(id), secret_encrypted text NOT NULL,
+ algorithm text NOT NULL DEFAULT 'SHA-1' CHECK(algorithm IN ('SHA-1','SHA-256','SHA-512')),
+ digits integer NOT NULL DEFAULT 6 CHECK(digits IN (6,8)), period integer NOT NULL DEFAULT 30 CHECK(period BETWEEN 15 AND 120),
+ active boolean NOT NULL DEFAULT true, created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS otp_requests (
+ id uuid PRIMARY KEY, staff_id uuid NOT NULL REFERENCES staff(id), account_id uuid NOT NULL REFERENCES otp_accounts(id),
+ status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected','expired','cancelled')),
+ created_at timestamptz NOT NULL DEFAULT now(), expires_at timestamptz NOT NULL DEFAULT now()+interval '5 minutes',
+ decided_by uuid REFERENCES staff(id), decided_at timestamptz
+);
+CREATE UNIQUE INDEX IF NOT EXISTS otp_pending_unique ON otp_requests(staff_id,account_id) WHERE status='pending';
+CREATE TABLE IF NOT EXISTS audit_log (id uuid PRIMARY KEY, staff_id uuid REFERENCES staff(id), action text NOT NULL, created_at timestamptz NOT NULL DEFAULT now());
+CREATE TABLE IF NOT EXISTS app_setup (singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton));
+ALTER TABLE app_setup ADD COLUMN IF NOT EXISTS otp_auto_approve_by uuid REFERENCES staff(id);
+CREATE INDEX IF NOT EXISTS att_date_idx ON attendance(work_date);
+CREATE INDEX IF NOT EXISTS sess_expiry_idx ON sessions(expires_at);
+CREATE UNIQUE INDEX IF NOT EXISTS whitelist_name_lower_idx ON whitelist(lower(name));
+
+-- Jalankan sekali di SQL Editor Neon sebelum memakai versi fitur cuti.
+-- Aman dijalankan ulang; tidak mengubah shift atau menghapus riwayat staff.
+CREATE TABLE IF NOT EXISTS staff_leaves (
+ id uuid PRIMARY KEY,
+ staff_id uuid NOT NULL REFERENCES staff(id),
+ start_date date NOT NULL,
+ end_date date NOT NULL,
+ created_by uuid NOT NULL REFERENCES staff(id),
+ created_at timestamptz NOT NULL DEFAULT now(),
+ updated_at timestamptz NOT NULL DEFAULT now(),
+ cancelled_at timestamptz,
+ CONSTRAINT leave_dates_ordered CHECK (end_date >= start_date)
+);
+CREATE INDEX IF NOT EXISTS staff_leaves_range_idx ON staff_leaves(staff_id,start_date,end_date) WHERE cancelled_at IS NULL;
+
+-- Jalankan sebelum deploy versi 2.0. Tidak menghapus akun, OTP, atau riwayat.
+ALTER TABLE staff DROP CONSTRAINT IF EXISTS staff_role_check;
+ALTER TABLE whitelist DROP CONSTRAINT IF EXISTS whitelist_role_check;
+UPDATE staff SET role='KASIR' WHERE role='STAFF';
+UPDATE whitelist SET role='KASIR' WHERE role='STAFF';
+ALTER TABLE staff ADD CONSTRAINT staff_role_check CHECK(role IN ('CS LINE','KAPTEN KASIR','CS LC','KASIR'));
+ALTER TABLE whitelist ADD CONSTRAINT whitelist_role_check CHECK(role IN ('CS LINE','KAPTEN KASIR','CS LC','KASIR'));
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS visibility text NOT NULL DEFAULT 'owner';
+ALTER TABLE categories DROP CONSTRAINT IF EXISTS categories_visibility_check;
+ALTER TABLE categories ADD CONSTRAINT categories_visibility_check CHECK(visibility IN ('owner','all','managers'));
+UPDATE categories SET visibility='all' WHERE upper(trim(name))='ALL STAFF';
+
+ALTER TABLE otp_requests ADD COLUMN IF NOT EXISTS requester_hidden_at timestamptz;
+
+-- Hide deleted categories without losing linked OTP/request history.
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS deleted_at timestamptz;
+
+-- Explicit recipient audience for each OTP account.
+IF NOT EXISTS (
+  SELECT 1 FROM information_schema.columns
+  WHERE table_schema = current_schema() AND table_name = 'otp_accounts' AND column_name = 'audience'
+ ) THEN
+  ALTER TABLE otp_accounts ADD COLUMN IF NOT EXISTS audience text NOT NULL DEFAULT 'owner';
+  UPDATE otp_accounts SET audience='all' WHERE audience='owner' AND owner_id IS NULL AND secret_encrypted NOT LIKE 'legacyhex$%';
+ END IF;
+ALTER TABLE otp_accounts DROP CONSTRAINT IF EXISTS otp_accounts_audience_check;
+ALTER TABLE otp_accounts ADD CONSTRAINT otp_accounts_audience_check CHECK(audience IN ('owner','all','managers'));
+
+ALTER TABLE otp_requests ADD COLUMN IF NOT EXISTS auto_approve_pending boolean NOT NULL DEFAULT false;
+ALTER TABLE app_setup
+ ADD COLUMN IF NOT EXISTS menu_visibility jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE TABLE IF NOT EXISTS pk_categories (
+ id uuid PRIMARY KEY,
+ name text NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 80)
+);
+CREATE UNIQUE INDEX IF NOT EXISTS pk_categories_name_unique ON pk_categories (lower(name));
+
+CREATE TABLE IF NOT EXISTS pk_notes (
+ id uuid PRIMARY KEY,
+ category_id uuid NOT NULL REFERENCES pk_categories(id),
+ title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 160),
+ body text NOT NULL CHECK (length(btrim(body)) BETWEEN 1 AND 15000),
+ created_by_name text NOT NULL,
+ edited_by_name text,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS pk_notes_category_idx ON pk_notes (category_id);
+
+-- Kaitkan akun Faisal yang sudah ada. Instalasi kosong dapat menyelesaikan setup dahulu.
+ IF EXISTS (SELECT 1 FROM app_setup WHERE singleton AND menu_visibility ? '_masterAdminId') THEN
+  RETURN;
+ END IF;
+
+ SELECT id INTO master_id
+ FROM staff
+ WHERE upper(btrim(name)) = 'FAISAL SABARYANTO'
+   AND role = 'KAPTEN KASIR' AND active
+   AND (SELECT count(*) FROM staff
+        WHERE upper(btrim(name)) = 'FAISAL SABARYANTO'
+          AND role = 'KAPTEN KASIR' AND active) = 1;
+
+ IF master_id IS NOT NULL THEN
+  UPDATE app_setup
+  SET menu_visibility = jsonb_set(menu_visibility, '{_masterAdminId}', to_jsonb(master_id))
+  WHERE singleton;
+ END IF;
+END;
+$$;
