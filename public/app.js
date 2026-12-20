@@ -814,7 +814,7 @@ async function deleteRecap(id){
   if(!id){from=rangeFrom;to=rangeTo;}await loadRecapRange(true);toast('Catatan absensi dihapus permanen.');
  });
 }
-setInterval(()=>{updateManagerDisplays();syncManagerCodes().catch(()=>{});},1000);
+setInterval(()=>{updateManagerDisplays();syncManagerCodes().catch(()=>{});},5000);
 
 // Keep request polling active when this tab is in the background.
-setInterval(()=>{if(state&&!demo)refreshRequests().catch(()=>{});},4000);
+setInterval(()=>{if(state&&!demo)refreshRequests().catch(()=>{});},15000);
