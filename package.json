@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "node scripts/dev.mjs",
-    "deploy": "npm run build && wrangler pages deploy pages-dist --project-name otpstaff --branch main",
+    "deploy": "npm run build && wrangler pages deploy pages-dist --project-name otp-request-staff --branch main",
     "test": "node --test tests/*.test.js",
     "check": "node --check server/worker.js && node --check public/app.js",
     "build": "node scripts/build-pages.mjs"
