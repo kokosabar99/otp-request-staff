@@ -1,11 +1,14 @@
-// PostgreSQL adapter for Supabase. Query objects are lazy so that existing
-// batched operations execute on one connection inside a real transaction.
-import pg from 'pg';
-const {Client, types}=pg;
+// PostgreSQL adapter untuk Supabase.
+// Menggunakan @neondatabase/serverless agar kompatibel dengan Cloudflare Workers
+// (koneksi via WebSocket, tidak butuh TCP socket).
+// API-nya identik dengan pg sehingga kode worker.js tidak perlu diubah.
+import {Client, types, neon, neonConfig} from '@neondatabase/serverless';
 
+// Aktifkan WebSocket untuk koneksi dari Cloudflare Workers
+// (otomatis dideteksi di environment Workers)
 const resultTypes={
  getTypeParser(oid,format='text'){
-  // DATE is a calendar value (not a timestamp); preserve YYYY-MM-DD for WIB.
+  // DATE adalah nilai kalender; pertahankan YYYY-MM-DD untuk WIB.
   if(oid===1082&&format==='text')return value=>value;
   return types.getTypeParser(oid,format);
  }
@@ -15,8 +18,7 @@ export function postgresConfig(connectionString,ca){
  const url=new URL(connectionString);
  if(!['postgres:','postgresql:'].includes(url.protocol)||!url.hostname||!url.username)
   throw new Error('Invalid PostgreSQL connection configuration');
- // Keep TLS on, including when the copied connection URL omits sslmode.
- // Connection-string TLS settings otherwise override pg's ssl option.
+ // Pastikan TLS aktif dan hapus parameter TLS manual agar tidak conflict.
  for(const key of ['ssl','sslmode','sslcert','sslkey','sslrootcert','sslnegotiation'])
   url.searchParams.delete(key);
  return {
@@ -32,7 +34,7 @@ export function createPostgres(connectionString, {ClientClass=Client,ca}={}){
  let connection,closed=false;
  const owner=Symbol('postgres-query');
  // Handle idle socket failures without an unhandled EventEmitter error.
- client.on('error',()=>{});
+ if(typeof client.on==='function')client.on('error',()=>{});
  const connect=()=>{
   if(closed)throw new Error('Database connection closed');
   return connection??=client.connect();
@@ -75,8 +77,8 @@ export function createPostgres(connectionString, {ClientClass=Client,ca}={}){
   if(closed)return;
   closed=true;
   if(connection){
-   try{await connection;}catch{/* pg may already have closed the socket */}
-   await client.end();
+   try{await connection;}catch{/* driver may already have closed */}
+   if(typeof client.end==='function')await client.end();
   }
  }};
 }
