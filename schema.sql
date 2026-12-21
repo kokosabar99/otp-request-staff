@@ -46,7 +46,7 @@ CREATE INDEX IF NOT EXISTS sess_expiry_idx ON sessions(expires_at);
 COMMIT;
 CREATE UNIQUE INDEX IF NOT EXISTS whitelist_name_lower_idx ON whitelist(lower(name));
 
--- Jalankan sekali di SQL Editor Neon sebelum memakai versi fitur cuti.
+-- Jalankan sekali di SQL Editor Supabase sebelum memakai versi fitur cuti.
 -- Aman dijalankan ulang; tidak mengubah shift atau menghapus riwayat staff.
 BEGIN;
 CREATE TABLE IF NOT EXISTS staff_leaves (
@@ -112,3 +112,24 @@ CREATE TABLE IF NOT EXISTS pk_notes (
 );
 CREATE INDEX IF NOT EXISTS pk_notes_category_idx ON pk_notes (category_id);
 COMMIT;
+
+-- Staff removal preserves historical foreign keys, while revoking active access.
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS archived_at timestamptz;
+ALTER TABLE staff DROP CONSTRAINT IF EXISTS archived_staff_inactive;
+ALTER TABLE staff ADD CONSTRAINT archived_staff_inactive CHECK (archived_at IS NULL OR active=false);
+-- Single shared dashboard background; only the backend may access media.
+CREATE TABLE IF NOT EXISTS dashboard_background (
+ singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+ revision integer NOT NULL DEFAULT 1 CHECK (revision > 0),
+ media_id uuid,
+ mime_type text CHECK (mime_type IN ('image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm')),
+ file_name text,
+ byte_size integer NOT NULL DEFAULT 0 CHECK (byte_size BETWEEN 0 AND 5242880),
+ media_data bytea,
+ opacity integer NOT NULL DEFAULT 65 CHECK (opacity BETWEEN 0 AND 100),
+ brightness integer NOT NULL DEFAULT 85 CHECK (brightness BETWEEN 25 AND 120),
+ CHECK ((media_id IS NULL AND mime_type IS NULL AND file_name IS NULL AND byte_size=0 AND media_data IS NULL)
+   OR (media_id IS NOT NULL AND mime_type IS NOT NULL AND file_name IS NOT NULL AND byte_size>0 AND media_data IS NOT NULL AND octet_length(media_data)=byte_size))
+);
+ALTER TABLE dashboard_background ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON TABLE dashboard_background FROM PUBLIC;

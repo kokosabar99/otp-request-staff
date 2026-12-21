@@ -1,6 +1,10 @@
 # OTP Request — SB PROJECT
 
-Dashboard absensi staff dan pengelolaan OTP. Frontend responsif, backend Cloudflare Pages Functions (advanced mode), dan PostgreSQL Neon. Tidak ada mode demo.
+Dashboard absensi staff dan pengelolaan OTP. Frontend responsif, backend Cloudflare Pages Functions (advanced mode), dan PostgreSQL Supabase. Tidak ada mode demo.
+
+## Free Plan Supabase
+
+Lihat [PANDUAN-FREE-PLAN.md](PANDUAN-FREE-PLAN.md) sebelum deploy. Versi ini mengurangi polling, payload berulang, dan pengambilan kode OTP. Untuk database Supabase yang sudah dimigrasikan, jalankan hanya `optimize-free-plan.sql` bila ingin menambahkan indeks. Tidak ada penghapusan riwayat otomatis.
 
 ## Build
 
@@ -29,12 +33,12 @@ Atur variabel produksi di Cloudflare:
 
 | Variabel | Tipe | Keterangan |
 | --- | --- | --- |
-| DATABASE_URL | Secret | Database Neon tujuan yang sudah dimigrasi |
+| DATABASE_URL | Secret | Connection string PostgreSQL Supabase tujuan (lihat panduan migrasi) |
 | OTP_ENCRYPTION_KEY | Secret | Kunci yang SAMA dengan dashboard aktif; jangan menggantinya jika akun OTP sudah diimpor |
 | SETUP_TOKEN | Secret | Token setup acak; database yang sudah memiliki admin tidak perlu setup ulang |
 | DB_SCHEMA | Text | `otp_dashboard`, sudah ditetapkan dalam wrangler.jsonc |
 
-Di SQL Editor Neon, jalankan seluruh `deploy-neon.sql` satu kali sebelum deploy. Skrip membuat atau memperbarui schema `otp_dashboard` dalam satu transaksi. Skrip juga mengaitkan akun aktif FAISAL SABARYANTO apabila akun Kapten Kasir tersebut ditemukan tepat satu dan belum ada pengecualian yang tersimpan. Untuk database baru, selesaikan setup akun terlebih dahulu dan jalankan kembali skrip bila perlu mengaitkan akun Faisal.
+Jika database tujuan kosong dan tidak memindahkan data lama, jalankan seluruh `deploy-supabase.sql` di SQL Editor Supabase sebelum deploy. Jika memindahkan data dari Neon, pulihkan backup sebelum menjalankan SQL tersebut. Lihat [PANDUAN-SUPABASE.md](PANDUAN-SUPABASE.md). Skrip membuat atau memperbarui schema `otp_dashboard` dalam satu transaksi. Skrip juga mengaitkan akun aktif FAISAL SABARYANTO apabila akun Kapten Kasir tersebut ditemukan tepat satu dan belum ada pengecualian yang tersimpan. Untuk database baru, selesaikan setup akun terlebih dahulu dan jalankan kembali skrip bila perlu mengaitkan akun Faisal.
 
 Alternatif deployment langsung setelah login Wrangler:
 
@@ -55,3 +59,9 @@ Kapten Kasir dan CS Line dapat mengubah visibilitas menu tiap role lewat ikon Co
 ### Kumpulan PK
 
 CS Line, Kapten Kasir, dan CS LC dapat mengelola catatan bersama. Daftar menampilkan pembuat dan editor terakhir. Tombol Salin menyalin isi catatan saja.
+
+### Kelola data lama dan arsip staff
+Baca [PANDUAN-KELOLA-DATA.md](PANDUAN-KELOLA-DATA.md) untuk migrasi tambahan, aturan penghapusan permanen, dan sinkronisasi Whitelist/Daftar Staff.
+
+### Liquid Glass
+Tema glassmorphism terang dan gelap dengan prioritas kontras dan keterbacaan. Lihat [PANDUAN-TEMA-GLASS.md](PANDUAN-TEMA-GLASS.md).

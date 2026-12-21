@@ -53,7 +53,8 @@ test('pending approval switches from green to locked red at 10 seconds and reope
 });
 
 test('dashboard shows ON TIME until the end of shift starting minute, then red TERLAMBAT and seconds',async()=>{
- const ctx=await context();vm.runInContext(`state=demoSeed();normalizeDemo();state.user=state.staff[0];state.attendance=[{staff_id:state.user.id,shift_id:'pagi',work_date:today(),clock_in:today()+'T07:45:59+07:00',late_minutes:0}];`,ctx);
+ const now=Date.parse('2026-11-17T08:15:00+07:00');class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);vm.runInContext(`state=demoSeed();normalizeDemo();state.user=state.staff[0];state.attendance=[{staff_id:state.user.id,shift_id:'pagi',work_date:today(),clock_in:today()+'T07:45:59+07:00',late_minutes:0}];`,ctx);
  let html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('ON TIME'));assert(!html.includes('TERLAMBAT'));assert(html.includes('07:45:59'));
  vm.runInContext(`state.attendance[0].clock_in=today()+'T07:46:00+07:00'`,ctx);html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('pill danger">TERLAMBAT'));assert(html.includes('07:46:00'));
  html=vm.runInContext('shiftPage()',ctx);assert(!html.includes('Toleransi'));assert(html.includes('07:45:00'));assert(html.includes('19:45:00'));
@@ -182,4 +183,63 @@ test('Kumpulan PK copies only the note body and enables PK for Kasir only when s
  assert.equal(vm.runInContext("allowedNav(['pk'])",ctx),true);
  vm.runInContext("state.menuVisibility={}",ctx);
  assert.equal(vm.runInContext("allowedNav(['pk'])||canOpenControlCenter()",ctx),false);
+});
+
+
+test('free-plan polling adapts to active requests, managers and hidden staff tabs',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();demo=false;state.requests=[];page='dashboard';",ctx);
+ assert.equal(vm.runInContext('requestPollDelay()',ctx),12000);
+ assert.equal(vm.runInContext('fullPollDelay()',ctx),180000);
+ vm.runInContext("document.hidden=true",ctx);assert.equal(vm.runInContext('requestPollDelay()',ctx),25000);assert.equal(vm.runInContext('fullPollDelay()',ctx),Infinity);
+ vm.runInContext("state.user=state.staff.find(x=>x.role==='CS LC');page='request';",ctx);
+ assert.equal(vm.runInContext('requestPollDelay()',ctx),Infinity);
+ vm.runInContext("document.hidden=false",ctx);assert.equal(vm.runInContext('requestPollDelay()',ctx),60000);
+ vm.runInContext("state.requests=[{status:'pending',expires_at:new Date(Date.now()+30000).toISOString()}]",ctx);
+ assert.equal(vm.runInContext('requestPollDelay()',ctx),4000);
+});
+test('free-plan live code scheduler does not refetch a still-valid OTP',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();demo=false;page='otp';managerUser=state.user.id;let calls=0;let sent=[];
+ renderedManagerAccountIds=()=>['a1','a2'];updateManagerDisplays=()=>{};api=async(path,method,body)=>{calls++;sent=body.ids;return {serverTime:Date.now(),codes:body.ids.map(id=>({id,code:'123456',expiresAt:Date.now()+30000}))};};
+ managerCodes.set('a1',{code:'111111',expiresAt:Date.now()+30000});`,ctx);
+ await vm.runInContext('syncManagerCodes()',ctx);
+ assert.equal(vm.runInContext('calls',ctx),1);
+ assert.equal(vm.runInContext('sent.join(",")',ctx),'a2');
+ vm.runInContext('managerLast=0',ctx);
+ await vm.runInContext('syncManagerCodes()',ctx);
+ assert.equal(vm.runInContext('calls',ctx),1);
+});
+
+test('data management displays counts and permanent delete controls only to managers; archived staff are historical',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();page='data-management';
+  state.archivedStaff=[{id:'archived-user',name:'Archived Example'}];
+  dataManagementView={userId:state.user.id,before:'2020-01-01',data:{
+   scopes:[{id:'requests',table:'otp_requests',total:40,eligible:12},{id:'sessions',table:'sessions',total:2,eligible:0}],
+   inventory:[{table:'staff',total:6},{table:'app_setup',total:1}],archivedStaff:1}};
+ `,ctx);
+ const html=vm.runInContext('dataManagementPage()',ctx);
+ assert.match(html,/Hapus permanen/);assert.match(html,/data-delete:requests/);assert.match(html,/data-delete:sessions" disabled/);assert.match(html,/12/);
+ assert.equal(vm.runInContext("staffName('archived-user')",ctx),'Archived Example');
+ assert(!vm.runInContext('staffPage()',ctx).includes('Archived Example'));
+ assert(vm.runInContext("allowedNav(['data-management'])",ctx));
+ vm.runInContext("state.user=state.staff.find(s=>s.role==='KASIR');state.menuVisibility={'KASIR:data-management':true};",ctx);
+ assert(!vm.runInContext("allowedNav(['data-management'])",ctx));
+});
+
+test('background menu ignores visibility overrides for ordinary staff and retains newer synced settings',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();page='background';",ctx);
+ assert(vm.runInContext("allowedNav(['background'])",ctx));
+ const html=vm.runInContext('backgroundPage()',ctx);
+ assert.match(html,/image\/jpeg,image\/png,image\/gif,image\/webp,video\/mp4,video\/webm/);
+ assert.match(html,/background-opacity/);assert.match(html,/background-brightness/);assert.match(html,/Simpan untuk semua staff/);
+ vm.runInContext("applyGlobalBackground=()=>{};acceptBackground({revision:4,mediaId:'version-4',opacity:40,brightness:70}); acceptBackground({revision:3,mediaId:'old',opacity:15,brightness:35});",ctx);
+ assert.equal(vm.runInContext('state.background.revision',ctx),4);
+ vm.runInContext("state.user=state.staff.find(s=>s.role==='KASIR');state.menuVisibility={'KASIR:background':true};",ctx);
+ assert(!vm.runInContext("allowedNav(['background'])",ctx));
+ assert(!vm.runInContext("canUseMenu('background','CS LC')",ctx));
+ assert(vm.runInContext("canUseMenu('background','CS LINE')",ctx));
+ assert(vm.runInContext("canUseMenu('background','KAPTEN KASIR')",ctx));
 });

@@ -1,7 +1,9 @@
+import {handleBackground,backgroundMetaSQL} from './dashboard-background.js';
+import {cleanupScopes,inventoryTables,scopeCount,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
 import {buildOtpAuthUri} from '../public/otp-export.js';
 import { validLeaveDates } from '../public/leave-rules.js';
-import { neon } from '@neondatabase/serverless';
+import {createPostgres} from './postgres.js';
 import {sha,randomToken,equal,passwordHash,passwordCheck,decode32,encrypt,decrypt,decryptStoredSecret,isLegacySecret,totp,shiftWindow} from './security.js';
 const chatNumber = `COALESCE(
       substring(lower(a.label) from '(?:^|[^a-z0-9])agent([0-9]{1,6})-[a-z0-9_-]+@chatgacor[.]com(?:$|[^a-z0-9._-])'),
@@ -15,7 +17,7 @@ const liveChatRequest = `(r.status NOT IN ('rejected','cancelled') OR ${otpViewe
 const managers=['KAPTEN KASIR','CS LINE'];
 const roles=[...managers,'CS LC','KASIR'];
 const pkRoles=[...managers,'CS LC'];
-const menuIds=['dashboard','otp','shift','whitelist','staff','recap','attendance','request','live-chat'];
+const menuIds=['dashboard','otp','shift','whitelist','staff','recap','attendance','request','live-chat','data-management'];
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(x);
@@ -26,7 +28,7 @@ function shiftData(b){str(b.name,80);if(!/^\d{2}:\d{2}$/.test(b.start_time)||!/^
 export async function api(request,env,sql){
  const url=new URL(request.url),p=url.pathname,m=request.method;
  if(m!=='GET'&&m!=='HEAD' && request.headers.get('Origin')!==url.origin)fail('Origin ditolak.',403);
- let b={};if(!['GET','HEAD'].includes(m)){if(!request.headers.get('Content-Type')?.includes('application/json'))fail('Gunakan JSON.',415);const raw=await request.text();if(raw.length>(p==='/api/accounts/import'||p.startsWith('/api/pk')?100000:20000))fail('Data terlalu besar.',413);try{b=JSON.parse(raw);}catch{fail('JSON tidak valid.');}}
+ let b={};if(!['GET','HEAD'].includes(m)&&!(p==='/api/background/upload'&&m==='POST')){if(!request.headers.get('Content-Type')?.includes('application/json'))fail('Gunakan JSON.',415);const raw=await request.text();if(raw.length>(p==='/api/accounts/import'||p.startsWith('/api/pk')?100000:20000))fail('Data terlalu besar.',413);try{b=JSON.parse(raw);}catch{fail('JSON tidak valid.');}}
  const query=(q,a=[])=>sql.query(q,a);
  const audit=async(user,action)=>query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,action]);
  const limit=async key=>{const r=await query(`INSERT INTO login_limits(key) VALUES($1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN 1 ELSE login_limits.attempts+1 END,window_start=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN now() ELSE login_limits.window_start END RETURNING attempts`,[key]);if(r[0].attempts>10)fail('Terlalu banyak percobaan. Coba lagi dalam 15 menit.',429);};
@@ -59,24 +61,29 @@ export async function api(request,env,sql){
   const r=await query(`WITH w AS (UPDATE whitelist SET registered=true WHERE lower(name)=lower($1) AND registered=false RETURNING *) INSERT INTO staff(id,name,username,password_hash,role,shift_id) SELECT $2,w.name,$3,$4,w.role,NULL FROM w RETURNING id`,[name,crypto.randomUUID(),username,hash]);if(!r.length)fail('Nama belum masuk whitelist atau sudah terdaftar.',403);return json({ok:true});
  }
  const token=request.headers.get('Cookie')?.match(/(?:^|; )__Host-wdbos=([^;]+)/)?.[1];
- const [user]=token?await query('SELECT u.id,u.name,u.username,u.role,u.shift_id,u.active FROM sessions s JOIN staff u ON u.id=s.staff_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true',[await sha(decodeURIComponent(token))]):[];
+ const [user]=token?await query(`SELECT u.id,u.name,u.username,u.role,u.shift_id,u.active,
+   EXISTS(SELECT 1 FROM staff_leaves l WHERE l.cancelled_at IS NULL AND l.start_date <= (now() AT TIME ZONE 'Asia/Jakarta')::date AND EXISTS(SELECT 1 FROM staff st WHERE st.id=l.staff_id AND st.archived_at IS NULL) AND NOT EXISTS(SELECT 1 FROM audit_log a WHERE a.action='leave.shift-released:'||l.id::text)) AS release_pending
+   FROM sessions s JOIN staff u ON u.id=s.staff_id WHERE s.token_hash=$1 AND s.expires_at>now() AND u.active=true`,[await sha(decodeURIComponent(token))]):[];
  if(!user)fail('Silakan login terlebih dahulu.',401);
  const releaseLeaveShifts=async()=>{
   const [,released]=await sql.transaction([
-   sql.query("SELECT id FROM staff_leaves WHERE cancelled_at IS NULL AND start_date <= (now() AT TIME ZONE 'Asia/Jakarta')::date ORDER BY id FOR UPDATE"),
+   sql.query("SELECT l.id FROM staff_leaves l WHERE l.cancelled_at IS NULL AND l.start_date <= (now() AT TIME ZONE 'Asia/Jakarta')::date AND EXISTS(SELECT 1 FROM staff st WHERE st.id=l.staff_id AND st.archived_at IS NULL) ORDER BY l.id FOR UPDATE"),
    sql.query(`WITH claimed AS (
     INSERT INTO audit_log(id,staff_id,action)
     SELECT gen_random_uuid(),l.staff_id,'leave.shift-released:'||l.id::text FROM staff_leaves l
     WHERE l.cancelled_at IS NULL AND l.start_date <= (now() AT TIME ZONE 'Asia/Jakarta')::date
+    AND EXISTS(SELECT 1 FROM staff st WHERE st.id=l.staff_id AND st.archived_at IS NULL)
     AND NOT EXISTS(SELECT 1 FROM audit_log a WHERE a.action='leave.shift-released:'||l.id::text)
     RETURNING staff_id
    ) UPDATE staff SET shift_id=NULL WHERE id IN(SELECT staff_id FROM claimed) RETURNING id`)
   ]);
   if(released.some(s=>s.id===user.id))user.shift_id=null;
  };
- await releaseLeaveShifts();
+ if(user.release_pending)await releaseLeaveShifts();
+ delete user.release_pending;
  const hiddenRequestLocks=()=>managers.includes(user.role)?[]:query("SELECT account_id,max(expires_at) AS expires_at FROM otp_requests WHERE staff_id=$1 AND requester_hidden_at IS NOT NULL AND expires_at>now() GROUP BY account_id",[user.id]);
  const admin=()=>{if(!managers.includes(user.role))fail('Akses khusus Kapten Kasir dan CS Line.',403);};
+ if(p==='/api/background'||p.startsWith('/api/background/'))return handleBackground(request,sql,user,admin,b);
  if(p==='/api/logout'&&m==='POST'){await query('DELETE FROM sessions WHERE token_hash=$1',[await sha(decodeURIComponent(token))]);return json({ok:true},200,{'Set-Cookie':'__Host-wdbos=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});}
  if(p==='/api/password'&&m==='POST'){
   await limit('password:'+user.id);const [row]=await query('SELECT password_hash FROM staff WHERE id=$1',[user.id]);if(!await passwordCheck(String(b.current||''),row.password_hash))fail('Password lama salah.',403);
@@ -167,16 +174,20 @@ export async function api(request,env,sql){
  }
  if(p==='/api/state'&&m==='GET'){
   const isAdmin=managers.includes(user.role);
-  const [shifts,staff,whitelist,categories,accounts,attendance,requests,leaves,settings,shiftRoster,liveChatRows]=await sql.transaction([
+  const accountsVersion=/^[a-f0-9]{32}$/.test(url.searchParams.get('accountsVersion')||'')?url.searchParams.get('accountsVersion'):'';
+  const [shifts,staff,whitelist,categories,accountResult,attendance,requests,leaves,settings,shiftRoster,liveChatRows]=await sql.transaction([
    sql.query('SELECT * FROM shifts ORDER BY start_time'),
-   sql.query(isAdmin?'SELECT id,name,username,role,shift_id,active FROM staff ORDER BY name':'SELECT id,name,username,role,shift_id,active FROM staff WHERE id=$1',isAdmin?[]:[user.id]),
+   sql.query(isAdmin?'SELECT id,name,username,role,shift_id,active,archived_at FROM staff ORDER BY name':'SELECT id,name,username,role,shift_id,active FROM staff WHERE id=$1',isAdmin?[]:[user.id]),
    sql.query(isAdmin?'SELECT * FROM whitelist ORDER BY name':'SELECT id FROM whitelist WHERE false'),
    sql.query(isAdmin?'SELECT * FROM categories WHERE deleted_at IS NULL ORDER BY name':"SELECT c.* FROM categories c WHERE c.deleted_at IS NULL AND EXISTS(SELECT 1 FROM otp_accounts a WHERE a.category_id=c.id AND a.active=true AND c.deleted_at IS NULL AND((c.visibility<>'managers' AND ((a.audience='owner' AND a.owner_id=$1) OR a.audience='all')))) ORDER BY name",isAdmin?[]:[user.id]),
-   sql.query("SELECT a.id,a.label,a.issuer,a.owner_id,a.category_id,a.algorithm,a.digits,a.period,a.audience,(a.audience='all') all_staff,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a JOIN categories c ON c.id=a.category_id LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND c.deleted_at IS NULL AND($1::boolean OR (c.visibility<>'managers' AND ((a.audience='owner' AND a.owner_id=$2) OR a.audience='all'))) ORDER BY a.label",[isAdmin,user.id]),
+   sql.query(`WITH account_rows AS (SELECT a.id,a.label,a.issuer,a.owner_id,a.category_id,a.algorithm,a.digits,a.period,a.audience,(a.audience='all') all_staff,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a JOIN categories c ON c.id=a.category_id LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND c.deleted_at IS NULL AND($1::boolean OR (c.visibility<>'managers' AND ((a.audience='owner' AND a.owner_id=$2) OR a.audience='all')))),
+   packed AS (SELECT COALESCE(jsonb_agg(to_jsonb(account_rows) ORDER BY label,id),'[]'::jsonb) AS payload FROM account_rows),
+   versioned AS (SELECT payload,md5(payload::text||$3::boolean::text) AS version FROM packed)
+   SELECT version,CASE WHEN version=$4::text THEN NULL ELSE payload END AS accounts FROM versioned`,[isAdmin,user.id,!!env.LEGACY_OTP_ENCRYPTION_KEY,accountsVersion]),
    sql.query("SELECT * FROM attendance WHERE work_date >= (now() AT TIME ZONE 'Asia/Jakarta')::date-1 AND($1::boolean OR staff_id=$2) ORDER BY clock_in DESC",[isAdmin,user.id]),
    sql.query(isAdmin?"SELECT * FROM otp_requests WHERE (status='pending' AND expires_at>now() OR created_at>now()-interval '1 day') ORDER BY created_at DESC":"SELECT r.* FROM otp_requests r JOIN otp_accounts a ON a.id=r.account_id JOIN categories c ON c.id=a.category_id WHERE r.requester_hidden_at IS NULL AND r.staff_id=$1 AND r.created_at>now()-interval '1 day' AND a.active=true AND c.deleted_at IS NULL AND((c.visibility<>'managers' AND ((a.audience='owner' AND a.owner_id=$1) OR a.audience='all'))) ORDER BY r.created_at DESC",isAdmin?[]:[user.id]),
    sql.query("SELECT l.id,l.staff_id,l.start_date,l.end_date,s.name staff_name,s.role FROM staff_leaves l JOIN staff s ON s.id=l.staff_id WHERE l.cancelled_at IS NULL AND s.active=true AND l.end_date >= (now() AT TIME ZONE 'Asia/Jakarta')::date ORDER BY l.start_date,l.staff_id",[]),
-   sql.query("SELECT CASE WHEN $1::boolean THEN otp_auto_approve_by END AS otp_auto_approve_by,to_jsonb(setup)->'menu_visibility' AS menu_visibility FROM app_setup setup WHERE singleton",[isAdmin]),
+   sql.query(`SELECT CASE WHEN $1::boolean THEN otp_auto_approve_by END AS otp_auto_approve_by,to_jsonb(setup)->'menu_visibility' AS menu_visibility,${backgroundMetaSQL} AS background FROM app_setup setup WHERE singleton`,[isAdmin]),
    sql.query(isAdmin?'SELECT NULL WHERE false':`SELECT u.name,u.role,s.name AS shift_name,s.start_time,s.end_time
     FROM staff u JOIN shifts s ON s.id=u.shift_id
     WHERE u.active AND s.active AND NOT EXISTS(
@@ -221,7 +232,27 @@ export async function api(request,env,sql){
    SELECT name,shift,numbers,"firstRequests" FROM live_chat_rows
    ORDER BY shift,sort_number NULLS LAST,name,staff_id`:'SELECT NULL WHERE false',['CS LINE','KAPTEN KASIR','CS LC'].includes(user.role)?[Date.now()]:[])
   ],{readOnly:true});const {_masterAdminId,...menuVisibility}=settings[0]?.menu_visibility||{};
-  return json({user,isMasterAdmin:isAdmin&&_masterAdminId===user.id,menuVisibility,autoApprove:!!settings[0]?.otp_auto_approve_by,shifts,staff,whitelist,categories,accounts:accounts.map(a=>({...a,lockedLegacy:a.legacy_encrypted&&!env.LEGACY_OTP_ENCRYPTION_KEY})),attendance,requests,leaves,shiftRoster,liveChat:liveChatRows.filter(row=>row.numbers!==null),liveChatPending:liveChatRows.filter(row=>row.numbers===null).map(({name,shift})=>({name,shift})),hiddenRequestLocks:await hiddenRequestLocks(),serverTime:Date.now()});
+  return json({user,background:settings[0]?.background||null,isMasterAdmin:isAdmin&&_masterAdminId===user.id,menuVisibility,autoApprove:!!settings[0]?.otp_auto_approve_by,shifts,staff:staff.filter(s=>!s.archived_at),archivedStaff:staff.filter(s=>s.archived_at).map(({id,name,role})=>({id,name,role})),whitelist,categories,accountsVersion:accountResult[0].version,accounts:accountResult[0].accounts===null?null:accountResult[0].accounts.map(a=>({...a,lockedLegacy:a.legacy_encrypted&&!env.LEGACY_OTP_ENCRYPTION_KEY})),attendance,requests,leaves,shiftRoster,liveChat:liveChatRows.filter(row=>row.numbers!==null),liveChatPending:liveChatRows.filter(row=>row.numbers===null).map(({name,shift})=>({name,shift})),hiddenRequestLocks:await hiddenRequestLocks(),serverTime:Date.now()});
+ }
+ // Maintenance inventory is loaded only when a manager opens the page.
+ if(p==='/api/data-management'&&m==='GET'){
+  admin();const beforeDate=url.searchParams.get('before'),todayWib=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+  if(!validLeaveDates(beforeDate,beforeDate)||beforeDate>todayWib)fail('Pilih batas tanggal tidak melewati hari ini.');
+  const entries=Object.entries(cleanupScopes),other=inventoryTables.filter(t=>!entries.some(([,scope])=>scope.table===t));
+  const results=await sql.transaction([...entries.map(([,scope])=>sql.query(scopeCount(scope),scope.date?[beforeDate]:[])),...other.map(t=>sql.query(`SELECT count(*)::integer AS total FROM ${t}`)),sql.query('SELECT count(*)::integer AS total FROM staff WHERE archived_at IS NOT NULL')],{readOnly:true});
+  return json({before:beforeDate,scopes:entries.map(([id,scope],i)=>({id,table:scope.table,...results[i][0]})),
+    inventory:other.map((table,i)=>({table,total:results[entries.length+i][0].total})),archivedStaff:results.at(-1)[0].total});
+ }
+ if(/^\/api\/data-management\/[^/]+$/.test(p)&&m==='DELETE'){
+  admin();const id=p.split('/').at(-1),scope=Object.hasOwn(cleanupScopes,id)?cleanupScopes[id]:null;
+  if(!scope)fail('Jenis data tidak dapat dihapus dari menu ini.',404);
+  const todayWib=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
+  if(scope.date&&(!validLeaveDates(b.before,b.before)||b.before>todayWib))fail('Pilih batas tanggal tidak melewati hari ini.');
+  if(b.confirm!==true||!Number.isSafeInteger(b.expected)||b.expected<1)fail('Perlu konfirmasi dan jumlah data terbaru.');
+  const params=[...(scope.date?[b.before]:[]),b.expected,user.id,'maintenance.deleted:'+id];
+  const [result]=await query(scopeDelete(scope),params);
+  if(result.expected!==b.expected)fail('Jumlah data berubah. Periksa ulang jumlah sebelum menghapus.',409);
+  return json({ok:true,deleted:result.deleted});
  }
  if(p==='/api/shifts'&&m==='POST'){admin();shiftData(b);await query('INSERT INTO shifts(id,name,start_time,end_time,tolerance) VALUES($1,$2,$3,$4,$5)',[crypto.randomUUID(),b.name,b.start_time,b.end_time,+b.tolerance]);await audit(user,'shift.created');return json({ok:true});}
  if(p.startsWith('/api/shifts/')){
@@ -242,24 +273,54 @@ export async function api(request,env,sql){
   const result=await query(`WITH w AS (UPDATE whitelist SET registered=true WHERE id=$1 AND registered=false AND NOT EXISTS(SELECT 1 FROM staff s WHERE lower(s.name)=lower(whitelist.name)) RETURNING name,role), created AS (INSERT INTO staff(id,name,username,password_hash,role,shift_id) SELECT $2,w.name,$3,$4,w.role,NULL FROM w RETURNING id), logged AS (INSERT INTO audit_log(id,staff_id,action) SELECT $5,$6,'staff.registered-from-whitelist:'||id::text FROM created) SELECT id FROM created`,[id,crypto.randomUUID(),username,hash,crypto.randomUUID(),user.id]);
   if(!result.length)fail('Nama whitelist tidak ditemukan atau sudah terdaftar.',409);return json({ok:true});
  }
- if(p.startsWith('/api/whitelist/')&&m==='DELETE'){
-  admin();const id=p.split('/').at(-1);if(!uuid(id))fail('ID tidak valid.');
-  const [wl]=await query('SELECT id,name,registered FROM whitelist WHERE id=$1',[id]);
-  if(!wl)fail('Nama whitelist tidak ditemukan.',404);
-  // Hapus hanya dari whitelist — akun staff yang sudah terdaftar tidak disentuh sama sekali
-  await query('DELETE FROM whitelist WHERE id=$1',[id]);
-  // Verifikasi: pastikan staff dengan nama ini masih ada jika sebelumnya registered=true
-  if(wl.registered){const [still]=await query('SELECT id FROM staff WHERE lower(name)=lower($1) AND active=true',[wl.name]);if(!still)fail('Gagal: akun staff tidak ditemukan setelah penghapusan whitelist. Hubungi administrator.',500);}
-  return json({ok:true,staffKept:wl.registered});
+ if((/^\/api\/whitelist\/[^/]+$/.test(p)||/^\/api\/staff\/[^/]+$/.test(p))&&m==='DELETE'){
+  admin();const id=p.split('/').at(-1),byWhitelist=p.startsWith('/api/whitelist/');
+  if(!uuid(id))fail('ID tidak valid.');
+  // A single atomic statement preserves all historical foreign keys and revokes access.
+  // Lock the chosen whitelist and staff; ambiguous names are rejected, never guessed.
+  const [, [result]]=await sql.transaction([
+   sql.query(byWhitelist?'SELECT id FROM whitelist WHERE id=$1 FOR UPDATE':'SELECT id FROM staff WHERE id=$1 FOR UPDATE',[id]),
+   sql.query(`WITH wl AS MATERIALIZED (
+    SELECT w.id,w.name FROM whitelist w WHERE $2::boolean AND w.id=$1 FOR UPDATE
+   ), targets AS MATERIALIZED (
+    SELECT s.id,s.name FROM staff s WHERE s.archived_at IS NULL
+    AND ( ($2::boolean AND EXISTS(SELECT 1 FROM wl w WHERE lower(btrim(w.name))=lower(btrim(s.name)))) OR (NOT $2::boolean AND s.id=$1))
+    FOR UPDATE
+   ), guard AS (
+    SELECT (CASE WHEN $2::boolean THEN EXISTS(SELECT 1 FROM wl) ELSE EXISTS(SELECT 1 FROM targets) END)
+     AND (SELECT count(*) FROM targets)<=1
+     AND NOT EXISTS(SELECT 1 FROM targets t WHERE t.id=$3 OR t.id::text=(SELECT menu_visibility->>'_masterAdminId' FROM app_setup WHERE singleton)) AS ok
+   ), removed AS (
+    DELETE FROM whitelist w WHERE (SELECT ok FROM guard) AND
+    (($2::boolean AND w.id=$1) OR (NOT $2::boolean AND EXISTS(SELECT 1 FROM targets t WHERE lower(btrim(t.name))=lower(btrim(w.name)))))
+    RETURNING w.id
+   ), archived AS (
+    UPDATE staff s SET active=false,archived_at=now() WHERE (SELECT ok FROM guard) AND s.id IN(SELECT id FROM targets) RETURNING s.id
+   ), revoked AS (
+    DELETE FROM sessions ss WHERE ss.staff_id IN(SELECT id FROM archived) RETURNING ss.token_hash
+   ), cleared AS (
+    UPDATE app_setup SET otp_auto_approve_by=NULL WHERE otp_auto_approve_by IN(SELECT id FROM archived) RETURNING singleton
+   ), cancelled AS (
+    UPDATE otp_requests r SET status='cancelled',expires_at=LEAST(expires_at,now()),decided_by=$3,decided_at=now(),auto_approve_pending=false
+     WHERE r.staff_id IN(SELECT id FROM archived) AND r.status='pending' RETURNING r.id
+   ), logged AS (
+    INSERT INTO audit_log(id,staff_id,action) SELECT gen_random_uuid(),$3,'staff.archived:'||id::text FROM archived
+   ) SELECT (SELECT count(*)::integer FROM wl) AS found_whitelist,(SELECT count(*)::integer FROM targets) AS matched,
+    (SELECT ok FROM guard) AS ok,(SELECT count(*)::integer FROM removed) AS removed,(SELECT count(*)::integer FROM archived) AS archived`,[id,byWhitelist,user.id])]);
+  if((byWhitelist&&!result.found_whitelist)||(!byWhitelist&&!result.matched))fail('Data tidak ditemukan.',404);
+  if(result.matched>1)fail('Terdapat beberapa akun dengan nama yang sama. Hapus staff berdasarkan akun pada menu Staff.',409);
+  if(!result.ok)fail('Akun sendiri atau Admin Master tidak boleh dihapus.',403);
+  return json({ok:true,removed:result.removed,archived:result.archived});
  }
  if(p.startsWith('/api/staff/')&&m==='PUT'){
   admin();const id=p.split('/').at(-1);if(!uuid(id))fail('ID tidak valid.');if(id===user.id)fail('Gunakan tombol Ganti password untuk password akun Anda sendiri.');
-  const [target]=await query('SELECT id,name,username,role FROM staff WHERE id=$1',[id]);if(!target)fail('Staff tidak ditemukan.',404);
+  const [target]=await query('SELECT id,name,username,role FROM staff WHERE id=$1 AND archived_at IS NULL',[id]);if(!target)fail('Staff tidak ditemukan.',404);
   const [master]=await query("SELECT to_jsonb(setup)->'menu_visibility'->>'_masterAdminId' AS id FROM app_setup setup WHERE singleton");
   if(target.id===master?.id)fail('Akun Admin Master hanya dapat mengubah passwordnya sendiri.',403);
   if(!roles.includes(b.role)||b.shift_id&&!uuid(b.shift_id))fail('Role atau shift tidak valid.');
   const name=b.name===undefined?target.name:str(b.name),username=b.username===undefined?target.username:str(b.username,40).toLowerCase();
   if(!/^[a-z0-9_.-]{3,40}$/.test(username))fail('Username minimal 3 karakter: huruf, angka, titik, _ atau -.');
+  if(name.toLowerCase()!==target.name.toLowerCase()&&(await query('SELECT id FROM staff WHERE id<>$1 AND lower(btrim(name))=lower(btrim($2))',[id,name])).length)fail('Nama staff sudah digunakan.',409);
   const reset=b.password!==undefined&&b.password!=='';if(reset)pw(b.password);
   if(reset||username!==target.username){
    await limit('staff-credentials:'+user.id);const [manager]=await query('SELECT password_hash FROM staff WHERE id=$1',[user.id]);
@@ -267,7 +328,7 @@ export async function api(request,env,sql){
   }
   const hash=reset?await passwordHash(b.password):null;
   await sql.transaction([
-   sql.query('UPDATE staff SET name=$1,username=$2,role=$3,shift_id=$4,active=$5,password_hash=COALESCE($6,password_hash) WHERE id=$7',[name,username,b.role,b.shift_id||null,b.active!==false,hash,id]),
+   sql.query('UPDATE staff SET name=$1,username=$2,role=$3,shift_id=$4,active=$5,password_hash=COALESCE($6,password_hash) WHERE id=$7 AND archived_at IS NULL',[name,username,b.role,b.shift_id||null,b.active!==false,hash,id]),
    sql.query('UPDATE whitelist SET name=$1,role=$2 WHERE lower(name)=lower($3) AND registered=true',[name,b.role,target.name]),
    sql.query('DELETE FROM sessions WHERE staff_id=$1',[id])
   ]);await audit(user,reset?'staff.password_reset:'+id:'staff.updated:'+id);return json({ok:true});
@@ -351,8 +412,14 @@ export async function api(request,env,sql){
   const accounts=[];for(const row of rows){const secret=await decryptStoredSecret(row.secret_encrypted,env);accounts.push({id:row.id,label:row.label,owner_name:row.owner_name,issuer:row.issuer,digits:row.digits,period:row.period,uri:buildOtpAuthUri(row,secret)});}
   await audit(user,'otp.exported:'+ids.join(','));return json({accounts});
  }
- if(p==='/api/accounts/live-codes'&&m==='GET'){
-  admin();const rows=await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true ORDER BY label');
+ if(p==='/api/accounts/live-codes'&&(m==='GET'||m==='POST')){
+  admin();
+  let ids=null;
+  if(m==='POST'){
+   if(!Array.isArray(b.ids)||b.ids.length>200||b.ids.some(id=>!uuid(id)))fail('Pilih maksimal 200 akun OTP yang valid.');
+   ids=[...new Set(b.ids)];
+  }
+  const rows=ids?.length===0?[]:await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true'+(ids?' AND id=ANY($1::uuid[])':'')+' ORDER BY label',ids?[ids]:[]);
   const now=Date.now(),codes=await Promise.all(rows.map(async row=>isLegacySecret(row.secret_encrypted)&&!env.LEGACY_OTP_ENCRYPTION_KEY?{id:row.id,code:'',expiresAt:0,blocked:'legacy-key-required'}:({id:row.id,code:await totp(await decryptStoredSecret(row.secret_encrypted,env),{...row,time:now}),expiresAt:(Math.floor(now/1000/row.period)+1)*row.period*1000})));
   return json({codes,serverTime:now});
  }
@@ -393,8 +460,24 @@ export async function api(request,env,sql){
   SELECT gen_random_uuid(),decided_by,'request.auto-approved:'||id::text FROM approved`,
   [user.id,managers.includes(user.role),Date.now(),!!env.LEGACY_OTP_ENCRYPTION_KEY]);
  }
- const requests=await query(managers.includes(user.role)?"SELECT * FROM otp_requests WHERE (status='pending' AND expires_at>now() OR created_at>now()-interval '1 day') ORDER BY created_at DESC":"SELECT * FROM otp_requests WHERE staff_id=$1 AND requester_hidden_at IS NULL ORDER BY created_at DESC",managers.includes(user.role)?[]:[user.id]);const [settings]=managers.includes(user.role)?await query('SELECT otp_auto_approve_by FROM app_setup WHERE singleton'):[];
- return json({requests,hiddenRequestLocks:await hiddenRequestLocks(),autoApprove:!!settings?.otp_auto_approve_by});
+ const isManager=managers.includes(user.role),rawVersion=m==='POST'?b.version:url.searchParams.get('version');
+ const clientVersion=typeof rawVersion==='string'&&/^[a-f0-9]{32}$/.test(rawVersion)?rawVersion:'';
+ // Hash the authorized payload in PostgreSQL, so unchanged lists are not repeatedly sent to the Worker.
+ const [result]=await query(`WITH request_rows AS (
+  SELECT * FROM otp_requests WHERE
+    ($2::boolean AND (status='pending' AND expires_at>now() OR created_at>now()-interval '1 day'))
+    OR (NOT $2::boolean AND staff_id=$1 AND requester_hidden_at IS NULL)
+ ), lock_rows AS (
+  SELECT account_id,max(expires_at) AS expires_at FROM otp_requests
+  WHERE NOT $2::boolean AND staff_id=$1 AND requester_hidden_at IS NOT NULL AND expires_at>now() GROUP BY account_id
+ ), packed AS (
+  SELECT jsonb_build_object('requests',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY created_at DESC,id DESC) FROM request_rows r),'[]'::jsonb),
+   'hiddenRequestLocks',COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY account_id) FROM lock_rows l),'[]'::jsonb),
+   'background',${backgroundMetaSQL},
+   'autoApprove',CASE WHEN $2::boolean THEN COALESCE((SELECT otp_auto_approve_by IS NOT NULL FROM app_setup WHERE singleton),false) ELSE false END) AS payload
+ ), versioned AS (SELECT payload,md5(payload::text) AS version FROM packed)
+ SELECT version,CASE WHEN version=$3::text THEN NULL ELSE payload END AS payload FROM versioned`,[user.id,isManager,clientVersion]);
+ return json(result.payload===null?{version:result.version,unchanged:true}:{version:result.version,...result.payload});
  }
  if(/^\/api\/requests\/[^/]+\/hide$/.test(p)&&m==='POST'){
   const id=p.split('/')[3];if(!uuid(id))fail('ID tidak valid.');
@@ -514,24 +597,17 @@ export async function api(request,env,sql){
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(request);
- if(p==='/api/health')return json({configured:!!env.DATABASE_URL||!!env.HYPERDRIVE,service:'WDBOS'});
- if(!env.DATABASE_URL&&!env.HYPERDRIVE)return json({error:'Database belum dihubungkan.',code:'NOT_CONFIGURED'},503);
- let sqlClient;
- if(env.HYPERDRIVE){
-  const{Pool,neonConfig}=await import('@neondatabase/serverless');
-  neonConfig.poolQueryViaFetch=true;
-  const pool=new Pool({connectionString:env.HYPERDRIVE.connectionString});
-  const pgSql={
-   query:(q,params=[])=>pool.query(q,params).then(r=>r.rows),
-   transaction:async(queries,opts)=>{const client=await pool.connect();try{await client.query('BEGIN'+(opts?.isolationLevel?' ISOLATION LEVEL '+opts.isolationLevel:''));const results=[];for(const{q,params=[]}of queries)results.push((await client.query(q,params)).rows);await client.query('COMMIT');return results;}catch(e){await client.query('ROLLBACK');throw e;}finally{client.release();}}
-  };
-  sqlClient=schemaClient(pgSql,env.DB_SCHEMA);
- }else{
-  sqlClient=schemaClient(neon(env.DATABASE_URL),env.DB_SCHEMA);
- }
- try {return await api(request,env,sqlClient);}catch(e){
+ if(p==='/api/health')return json({configured:!!env.DATABASE_URL,service:'WDBOS'});
+ if(!env.DATABASE_URL)return json({error:'Database Supabase belum dihubungkan.',code:'NOT_CONFIGURED'},503);
+ let database;
+ try {
+  database=createPostgres(env.DATABASE_URL,{ca:env.DATABASE_CA_CERT});
+  return await api(request,env,schemaClient(database,env.DB_SCHEMA||'otp_dashboard'));
+ }catch(e){
   const status=e.status||(e.code==='40001'?409:e.code==='23505'?409:e.code==='23503'?400:500);
   if(status===500)console.error(JSON.stringify({message:'api_error',path:p,code:e.code||'internal'}));
   return json({error:e.status?e.message:e.code==='40001'?'Jadwal sedang diubah oleh pengguna lain. Muat ulang dan coba lagi.':e.code==='23505'?'Data sudah digunakan.':e.code==='23503'?'Data masih digunakan atau referensi tidak tersedia.':'Server mengalami kendala. Periksa konfigurasi database dan log.'},status);
+ }finally{
+  if(database)try{await database.close();}catch{console.error('database_close_error');}
  }
 }};
