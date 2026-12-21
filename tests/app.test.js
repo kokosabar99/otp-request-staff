@@ -138,19 +138,38 @@ test('scheduled leave releases shift once even after missed dates and requires e
  await call('/state');assert.equal((await db.query('SELECT shift_id FROM staff WHERE id=$1',[target])).rows[0].shift_id,null);
  await call('/staff/'+target,'PUT',{role:'CS LC',shift_id:shift,active:true});
  await call('/state');assert.equal((await db.query('SELECT shift_id FROM staff WHERE id=$1',[target])).rows[0].shift_id,shift);
- await db.query("UPDATE staff_leaves SET start_date=current_date,end_date=current_date WHERE id=$1",[leave]);
+ await db.query("UPDATE staff_leaves SET start_date=(now() AT TIME ZONE 'Asia/Jakarta')::date,end_date=(now() AT TIME ZONE 'Asia/Jakarta')::date WHERE id=$1",[leave]);
  const state=await(await call('/state','GET',null,memberCookie)).json(),visible=state.leaves.find(l=>l.id===leave);
  assert.equal(visible.staff_name,'Managed LC');assert.equal(visible.role,'CS LC');assert(!('username' in visible));
 });
 
 test('leave migration is safe to rerun without clearing staff records',async()=>{const count=(await db.query('SELECT id FROM staff')).rows.length;await db.exec(await readFile(new URL('../migrations/002_staff_cuti.sql',import.meta.url),'utf8'));assert.equal((await db.query('SELECT id FROM staff')).rows.length,count);});
-test('whitelist requires name and role, registration inherits role, deletion preserves staff',async()=>{
+test('whitelist requires name and role, registration inherits role, deletion archives staff and keeps history',async()=>{
  await assert.rejects(call('/whitelist','POST',{name:'Missing Role'}),/Role staff wajib/);await assert.rejects(call('/whitelist','POST',{name:'Empty Role',role:''}),/Role staff wajib/);await assert.rejects(call('/whitelist','POST',{name:'Invalid Role',role:'OWNER'}),/Role staff wajib/);await assert.rejects(call('/whitelist','POST',{name:'Shift Not Allowed',role:'KASIR',shift_id:member.shift_id}),/hanya menerima nama dan role/);
  await call('/whitelist','POST',{name:'Name Only',role:'CS LC'});const [w]=(await db.query('SELECT * FROM whitelist WHERE name=$1',['Name Only'])).rows;assert.equal(w.role,'CS LC');assert.equal(w.shift_id,null);await call('/register','POST',{name:'Name Only',username:'role-inherited',password:'role-test-password'},'');const [registeredRole]=(await db.query('SELECT role,shift_id FROM staff WHERE username=$1',['role-inherited'])).rows;assert.equal(registeredRole.role,'CS LC');assert.equal(registeredRole.shift_id,null);
- await call('/whitelist/'+w.id,'DELETE',{});assert.equal((await db.query('SELECT id FROM whitelist WHERE id=$1',[w.id])).rows.length,0);
- const registered=(await db.query('SELECT id FROM whitelist WHERE registered=true LIMIT 1')).rows[0];assert(registered);
- await call('/whitelist/'+registered.id,'DELETE',{});assert((await db.query('SELECT id FROM staff WHERE id=$1',[member.id])).rows.length===1);
+ // Use a separate staff fixture: other test cases still exercise member login.
+ await call('/whitelist','POST',{name:'Staff Archive Test',role:'KASIR'});
+ await call('/register','POST',{name:'Staff Archive Test',username:'archive-test',password:'1'},'');
+ const archivedLogin=await call('/login','POST',{username:'archive-test',password:'1'},'');
+ const archivedCookie=archivedLogin.headers.get('Set-Cookie').split(';')[0];
+ const [target]=(await db.query("SELECT id FROM staff WHERE username='archive-test'")).rows;
+ const [entry]=(await db.query("SELECT id FROM whitelist WHERE name='Staff Archive Test'")).rows;
+ const attId=crypto.randomUUID();await db.query('INSERT INTO attendance(id,staff_id,shift_id,work_date) VALUES($1,$2,$3,current_date)',[attId,target.id,member.shift_id]);
+ await assert.rejects(call('/whitelist/'+entry.id,'DELETE',{},archivedCookie),/Akses khusus/);
+ const removed=await(await call('/whitelist/'+entry.id,'DELETE',{})).json();
+ assert.equal(removed.removed,1);assert.equal(removed.archived,1);
+ assert.equal((await db.query('SELECT id FROM whitelist WHERE id=$1',[entry.id])).rows.length,0);
+ const [archived]=(await db.query('SELECT active,archived_at FROM staff WHERE id=$1',[target.id])).rows;
+ assert.equal(archived.active,false);assert(archived.archived_at);
+ assert.equal((await db.query('SELECT id FROM attendance WHERE id=$1',[attId])).rows.length,1);
+ assert.equal((await db.query('SELECT token_hash FROM sessions WHERE staff_id=$1',[target.id])).rows.length,0);
+ const state=await(await call('/state')).json();assert(!state.staff.some(s=>s.id===target.id));assert(state.archivedStaff.some(s=>s.id===target.id&&s.name==='Staff Archive Test'));
+ await assert.rejects(call('/state','GET',null,archivedCookie),/login/);
+ await assert.rejects(call('/login','POST',{username:'archive-test',password:'1'},''),/salah/);
+ await assert.rejects(call('/staff/'+target.id,'PUT',{role:'KASIR',active:true}),/tidak ditemukan/);
+ await assert.rejects(call('/staff/'+owner.id,'DELETE',{}),/Akun sendiri/);
  await assert.rejects(call('/whitelist','POST',{name:'Test Member',role:'KASIR'}),/sudah memiliki akun/);
+
 });
 test('CS Line has full staff management including Captain whitelist role',async()=>{
  await call('/whitelist','POST',{name:'Line Manager',role:'CS LINE'});await call('/register','POST',{name:'Line Manager',username:'line-manager',password:'line-manager-password'},'');
@@ -316,6 +335,30 @@ test('only managers can preview live OTP; preview rotates without modifying requ
  const line=await call('/login','POST',{username:'line-manager',password:'line-manager-password'},'');assert.equal((await call('/accounts/live-codes','GET',null,line.headers.get('Set-Cookie').split(';')[0])).status,200);
  assert.deepEqual((await db.query('SELECT id,status,expires_at FROM otp_requests ORDER BY id')).rows,before.rows);
  const originalNow=Date.now,baseTime=Date.now();try{Date.now=()=>baseTime;const first=await(await call('/accounts/live-codes')).json();Date.now=()=>baseTime+60000;const second=await(await call('/accounts/live-codes')).json();assert(second.codes[0].expiresAt>first.codes[0].expiresAt);assert.notEqual(second.codes[0].code,first.codes[0].code);}finally{Date.now=originalNow;}
+});
+test('free-plan state and request sync return unchanged versions without repeated account/request payloads',async()=>{
+ const first=await(await call('/state')).json();
+ assert.match(first.accountsVersion,/^[a-f0-9]{32}$/);
+ assert(Array.isArray(first.accounts));
+ const second=await(await call('/state?accountsVersion='+first.accountsVersion)).json();
+ assert.equal(second.accounts,null);assert.equal(second.accountsVersion,first.accountsVersion);
+ const target=first.accounts[0];assert(target);
+ await db.query('UPDATE otp_accounts SET label=$1 WHERE id=$2',[target.label+' test version',target.id]);
+ try{const updated=await(await call('/state?accountsVersion='+first.accountsVersion)).json();assert.notEqual(updated.accountsVersion,first.accountsVersion);assert(updated.accounts.some(a=>a.id===target.id&&a.label.endsWith(' test version')));}
+ finally{await db.query('UPDATE otp_accounts SET label=$1 WHERE id=$2',[target.label,target.id]);}
+ const list=await(await call('/requests/sync')).json();assert.match(list.version,/^[a-f0-9]{32}$/);assert(Array.isArray(list.requests));
+ const unchanged=await(await call('/requests/sync?version='+list.version)).json();assert.deepEqual(unchanged,{version:list.version,unchanged:true});
+ const staffRead=await(await call('/requests/sync?version='+list.version,'GET',null,acl.users[0].cookie)).json();
+ assert(Array.isArray(staffRead.requests));assert(staffRead.requests.every(r=>r.staff_id===acl.users[0].id));
+});
+test('free-plan live-codes accepts targeted account IDs only and rejects unauthorized and unbounded calls',async()=>{
+ const [a,b]= (await db.query('SELECT id FROM otp_accounts WHERE active=true ORDER BY id LIMIT 2')).rows;
+ assert(a&&b);
+ const {codes}=await(await call('/accounts/live-codes','POST',{ids:[a.id,a.id]})).json();
+ assert.equal(codes.length,1);assert.equal(codes[0].id,a.id);assert.match(codes[0].code,/^\d{6,8}$/);
+ assert.deepEqual((await(await call('/accounts/live-codes','POST',{ids:[]})).json()).codes,[]);
+ await assert.rejects(call('/accounts/live-codes','POST',{ids:Array(201).fill(a.id)}),e=>e.status===400);
+ await assert.rejects(call('/accounts/live-codes','POST',{ids:[a.id]},acl.users[0].cookie),e=>e.status===403);
 });
 test('permanent attendance deletion is manager-only and range-scoped',async()=>{
  const ids=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()],shift=(await db.query('SELECT id FROM shifts LIMIT 1')).rows[0].id;
@@ -729,4 +772,93 @@ test('Kumpulan PK shares categorized notes and records the authenticated author 
  await assert.rejects(call(categoryPath,'DELETE',{},captain),e=>e.status===404);
  assert.deepEqual((await (await call('/pk','GET',null,captain)).json()).categories,[]);
  assert.deepEqual((await (await call('/pk','GET',null,captain)).json()).notes,[]);
+});
+
+test('maintenance preview is manager-only; permanent purge respects cutoff, count and dependencies',async()=>{
+ const before='2020-01-02';
+ const cashier=(await call('/login','POST',{username:'managed-kasir',password:'updated-self-service-password'},'')).headers.get('Set-Cookie').split(';')[0];
+ const manager=(await call('/login','POST',{username:'managed-line',password:'1'},'')).headers.get('Set-Cookie').split(';')[0];
+ const oldShift=crypto.randomUUID(),unreferenced=crypto.randomUUID(),oldCategory=crypto.randomUUID(),oldReq=crypto.randomUUID(),oldAudit=crypto.randomUUID(),oldAtt=crypto.randomUUID();
+ await db.query("INSERT INTO shifts(id,name,start_time,end_time,active) VALUES($1,'Unused old shift','09:00','17:00',false)",[oldShift]);
+ await db.query("INSERT INTO categories(id,name,deleted_at) VALUES($1,'Unused old category',now())",[oldCategory]);
+ await db.query("INSERT INTO otp_accounts(id,label,category_id,secret_encrypted,active) VALUES($1,'Unused old OTP',$2,'test-secret',false)",[unreferenced,oldCategory]);
+ await db.query("INSERT INTO otp_requests(id,staff_id,account_id,status,created_at,expires_at) VALUES($1,$2,$3,'expired','2019-01-01','2019-01-01')",[oldReq,member.id,account.id]);
+ await db.query("INSERT INTO audit_log(id,staff_id,action,created_at) VALUES($1,$2,$3,'2019-01-01')",[oldAudit,member.id,'otp.viewed:'+oldReq]);
+ await db.query("INSERT INTO attendance(id,staff_id,shift_id,work_date,clock_in) VALUES($1,$2,$3,'2019-01-01','2019-01-01')",[oldAtt,member.id,member.shift_id]);
+ await db.query("INSERT INTO sessions VALUES('expired-maintenance-fixture',$1,'2019-01-01')",[member.id]);
+ await db.query("INSERT INTO login_limits(key,window_start) VALUES('stale-maintenance-fixture','2019-01-01')");
+ const preview=async()=>await(await call('/data-management?before='+before,'GET',null,manager)).json();
+ await assert.rejects(call('/data-management?before='+before,'GET',null,cashier),/Akses khusus/);
+ const first=await preview();assert.equal(first.scopes.length,9);assert.equal(first.inventory.length,6);
+ const eligible=(data,id)=>data.scopes.find(s=>s.id===id).eligible;
+ const del=async id=>await(await call('/data-management/'+id,'DELETE',{before,confirm:true,expected:eligible(await preview(),id)},manager)).json();
+ assert(eligible(first,'requests')>=1);assert(eligible(first,'recap')>=1);
+ await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:false,expected:eligible(first,'requests')},manager),/konfirmasi/);
+ await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:true,expected:eligible(first,'requests')+1},manager),/Jumlah data berubah/);
+ assert.equal((await db.query('SELECT id FROM otp_requests WHERE id=$1',[oldReq])).rows.length,1);
+ await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:true,expected:1},cashier),/Akses khusus/);
+ await assert.rejects(call('/data-management/staff','DELETE',{before,confirm:true,expected:1},manager),/tidak dapat dihapus/);
+ // Referenced marker is never eligible while its request exists.
+ const auditBefore=eligible(first,'audit');assert(auditBefore>=0);
+ if(auditBefore>0)await del('audit');
+ assert.equal((await db.query('SELECT id FROM audit_log WHERE id=$1',[oldAudit])).rows.length,1);
+ assert((await del('requests')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM otp_requests WHERE id=$1',[oldReq])).rows.length,0);
+ assert((await del('audit')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM audit_log WHERE id=$1',[oldAudit])).rows.length,0);
+ assert((await del('recap')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM attendance WHERE id=$1',[oldAtt])).rows.length,0);
+ assert((await del('sessions')).deleted>=1);
+ assert((await del('login-limits')).deleted>=1);
+ assert.equal((await db.query("SELECT token_hash FROM sessions WHERE token_hash='expired-maintenance-fixture'")).rows.length,0);
+ assert.equal((await db.query("SELECT key FROM login_limits WHERE key='stale-maintenance-fixture'")).rows.length,0);
+ assert(await call('/state','GET',null,manager));
+ assert((await del('inactive-accounts')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM otp_accounts WHERE id=$1',[unreferenced])).rows.length,0);
+ assert((await del('archived-categories')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM categories WHERE id=$1',[oldCategory])).rows.length,0);
+ assert((await del('inactive-shifts')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM shifts WHERE id=$1',[oldShift])).rows.length,0);
+});
+
+test('shared background only managers can change; authenticated staff see metadata and range media; reset retains no file',async()=>{
+ const login=async(username,password)=>(await call('/login','POST',{username,password},'')).headers.get('Set-Cookie').split(';')[0];
+ const manager=await login('managed-line','1'),cashier=await login('managed-kasir','updated-self-service-password');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO2+F9kAAAAASUVORK5CYII=','base64');
+ const upload=(bytes=png,cookie=manager,type='image/png',origin='https://dashboard.test',headers={})=>api(new Request('https://dashboard.test/api/background/upload',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':type,'X-Background-Name':'preview.png','X-Background-Opacity':'60','X-Background-Brightness':'85',...headers},body:bytes}),env,sql);
+ await assert.rejects(call('/background','GET',undefined,''),e=>e.status===401);
+ await assert.rejects(upload(png,cashier),e=>e.status===403);
+ await assert.rejects(upload(png,manager,'image/png','https://evil.test'),e=>e.status===403);
+ await assert.rejects(upload(png,manager,'image/svg+xml'),e=>e.status===415);
+ await assert.rejects(upload(Buffer.from('not png')),e=>e.status===415);
+ await assert.rejects(upload(png,manager,'image/png','https://dashboard.test',{'Content-Length':String(5*1024*1024+1)}),e=>e.status===413);
+ await assert.rejects(upload(Buffer.alloc(5*1024*1024+1)),e=>e.status===413);
+ const meta=(await(await upload()).json()).background;
+ assert.equal(meta.byteSize,png.length);assert.equal(meta.opacity,60);assert.equal(meta.mimeType,'image/png');assert(meta.mediaId);
+ const staffMeta=(await(await call('/background','GET',undefined,cashier)).json()).background;
+ assert.deepEqual(staffMeta,meta);
+ const state=await(await call('/state','GET',undefined,cashier)).json();assert.deepEqual(state.background,meta);assert(!JSON.stringify(state).includes('media_data'));
+ const sync=await(await call('/requests/sync','GET',undefined,cashier)).json();assert.deepEqual(sync.background,meta);
+ const pathname='/background/media/'+meta.mediaId;
+ const media=(method='GET',headers={},cookie=cashier)=>api(new Request('https://dashboard.test/api'+pathname,{method,headers:{Cookie:cookie,...headers}}),env,sql);
+ await assert.rejects(media('GET',{},''),e=>e.status===401);
+ const file=await media();assert.equal(file.headers.get('Content-Type'),'image/png');assert.match(file.headers.get('Cache-Control'),/immutable/);assert.deepEqual(Buffer.from(await file.arrayBuffer()),png);
+ const partial=await media('GET',{Range:'bytes=2-7'});assert.equal(partial.status,206);assert.equal(partial.headers.get('Content-Range'),`bytes 2-7/${png.length}`);assert.deepEqual(Buffer.from(await partial.arrayBuffer()),png.subarray(2,8));
+ const tail=await media('GET',{Range:'bytes=-4'});assert.deepEqual(Buffer.from(await tail.arrayBuffer()),png.subarray(-4));
+ assert.equal((await media('GET',{Range:'bytes=9999-'})).status,416);
+ assert.equal((await media('HEAD')).headers.get('Content-Length'),String(png.length));
+ assert.equal((await media('GET',{'If-None-Match':file.headers.get('ETag')})).status,304);
+ await assert.rejects(call('/background','PUT',{opacity:12,brightness:33},cashier),e=>e.status===403);
+ await assert.rejects(call('/background','PUT',{opacity:101,brightness:33},manager),e=>e.status===400);
+ const adjusted=(await(await call('/background','PUT',{opacity:12,brightness:33},manager)).json()).background;
+ assert.equal(adjusted.mediaId,meta.mediaId);assert(adjusted.revision>meta.revision);assert.equal(adjusted.opacity,12);
+ const changed=await(await call('/requests/sync?version='+sync.version,'GET',undefined,cashier)).json();assert.deepEqual(changed.background,adjusted);
+ assert.deepEqual(Buffer.from(await (await media()).arrayBuffer()),png);
+ // Replacement changes the media version without keeping old files.
+ const replaced=(await(await upload()).json()).background;assert.notEqual(replaced.mediaId,meta.mediaId);
+ assert.equal((await db.query('SELECT count(*)::integer AS n FROM dashboard_background')).rows[0].n,1);
+ await assert.rejects(media(),e=>e.status===404);
+ await assert.rejects(call('/background','DELETE',{},cashier),e=>e.status===403);
+ const reset=(await(await call('/background','DELETE',{},manager)).json()).background;assert.equal(reset.mediaId,null);assert.equal(reset.byteSize,0);assert(reset.revision>replaced.revision);
+ assert.equal((await db.query('SELECT media_data FROM dashboard_background')).rows[0].media_data,null);
 });

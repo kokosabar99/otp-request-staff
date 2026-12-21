@@ -15,7 +15,7 @@ Safe area WebKit: https://webkit.org/blog/7929/designing-websites-for-iphone-x/
 
 Paket ini belum berisi APK/AAB Android atau IPA iOS dan belum menyertakan proyek native. Untuk tahap berikutnya:
 
-- Gunakan origin HTTPS produksi yang sama dengan backend Cloudflare. DATABASE_URL Neon dan OTP_ENCRYPTION_KEY tetap berada di server.
+- Gunakan origin HTTPS produksi yang sama dengan backend Cloudflare. DATABASE_URL Supabase dan OTP_ENCRYPTION_KEY tetap berada di server.
 - Android WebView memerlukan izin INTERNET serta CAMERA dan penanganan permintaan kamera/file chooser pada layer native.
 - iOS WKWebView memerlukan deskripsi penggunaan kamera melalui NSCameraUsageDescription dan pengelolaan izin yang sesuai.
 - Wrapper perlu menangani unduhan blob/data URL, termasuk PNG/SVG/HTML ekspor QR, clipboard, dan tombol Back untuk menutup popup/navigasi.

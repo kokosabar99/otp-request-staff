@@ -1,4 +1,4 @@
--- Jalankan sekali di SQL Editor Neon sebelum memakai versi fitur cuti.
+-- Jalankan sekali di SQL Editor Supabase sebelum memakai versi fitur cuti.
 -- Aman dijalankan ulang; tidak mengubah shift atau menghapus riwayat staff.
 BEGIN;
 CREATE TABLE IF NOT EXISTS staff_leaves (

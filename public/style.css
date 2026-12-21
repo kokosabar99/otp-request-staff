@@ -555,3 +555,12 @@ html{scrollbar-gutter:stable}
  font-size:9px;
 }
 .clock-card .attendance-staff-name{margin-bottom:16px}
+
+/* Data maintenance uses the existing dashboard theme and responsive table. */
+.data-cleanup-controls{margin-bottom:18px}
+.data-cleanup-controls .actions{align-items:flex-end;flex-wrap:wrap;margin-top:16px}
+.data-cleanup-controls .field{min-width:min(100%,290px);margin:0}
+.data-cleanup-controls .btn{margin-bottom:2px}
+.data-cleanup-metrics{grid-template-columns:repeat(2,minmax(0,1fr));margin-bottom:18px}
+.data-cleanup-links{margin:18px 0;flex-wrap:wrap}
+@media(max-width:600px){.data-cleanup-metrics{grid-template-columns:1fr}.data-cleanup-controls .actions{align-items:stretch}}
