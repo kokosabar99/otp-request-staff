@@ -1,0 +1,43 @@
+# Background global — Liquid Glass
+
+Versi ini menambahkan menu **BACKGROUND** pada navigasi dashboard (di ponsel, buka MENU).
+Hanya **CS LINE** dan **KAPTEN KASIR** yang dapat melihat menu serta menulis/menghapus
+pengaturan melalui API. Staff yang telah login lainnya melihat background yang sama.
+
+## Instalasi
+1. Pada proyek Supabase yang sudah berisi data, jalankan hanya
+   `migrations/20261222-dashboard-background.sql` bila tabel belum ada. Migrasi aditif,
+   idempotent, tidak menghapus data lama. Pada instalasi baru, `deploy-supabase.sql`
+   sudah menyertakan tabel tersebut. Jangan jalankan setup ulang jika data sudah ada.
+2. Deploy versi ZIP ini melalui pipeline Cloudflare Pages yang biasa.
+   Perintah: `npm ci && npm run build`, output `pages-dist`.
+3. Secret dan setting Cloudflare yang lama tetap digunakan:
+   DATABASE_URL, DB_SCHEMA, OTP_ENCRYPTION_KEY, SETUP_TOKEN.
+   Pertahankan kunci enkripsi OTP yang aktif. Tidak perlu Supabase service_role key
+   atau bucket baru. Pastikan DATABASE_URL sudah menunjuk ke Supabase.
+
+## Cara pakai
+- Pilih file JPEG, PNG, GIF, WebP, MP4, atau WebM, maksimal 5 MiB.
+- Opacity (0–100%) mengatur intensitas media; kecerahan (25–120%) mengatur terang/redup.
+- Preview tidak mengubah layar staff hingga tombol **Simpan untuk semua staff** ditekan.
+- Klik **Kembalikan bawaan** untuk menghapus file aktif dan mengembalikan Liquid Glass.
+- Media dan pengaturan tersimpan di satu baris privat PostgreSQL Supabase.
+  Background baru mengganti file lama; pengaturan opacity tidak mengunduh ulang media.
+- Sinkronisasi otomatis menggunakan polling metadata ringan, sekitar 15 detik pada tab aktif
+  (manajer juga memakai kanal sinkronisasi request yang sudah ada), dan saat tab kembali aktif.
+  Ini bukan push realtime; koneksi lambat dapat menambah waktu.
+- Video mute, loop, diputar dari Blob lokal setelah satu kali unduh per tab, dan dijeda ketika
+  tab disembunyikan atau pengguna memilih reduced motion. Codec harus didukung browser.
+- Lapisan kontras tetap aktif walaupun intensitas 100%; hanya media diwarnai/diatur,
+  bukan teks, tabel, tombol, modal, maupun data. Tema terang dan gelap tetap tersedia.
+
+## Hemat Free Plan
+Satu file aktif maksimal 5 MiB, bukan 5 MiB per staff. Gunakan gambar WebP/JPEG di bawah
+2 MB atau MP4 pendek/terkompresi. GIF besar tidak direkomendasikan. Browser menggunakan
+URL media berdasarkan versi dan cache privat; pengunduhan ulang setiap browser/sesi
+masih mungkin. Pemutaran video tidak melakukan streaming database pada setiap loop.
+Perubahan setting hanya mengirim metadata. Metadata poll tidak menyertakan file.
+Penghapusan mengganti bytes dengan NULL, PostgreSQL dapat menggunakan kembali ruang
+lama melalui VACUUM (ukuran fisik database tidak selalu turun seketika).
+Kuota bandwidth dan database tetap terpakai; tidak ada jaminan biaya nol jika kuota
+Free Plan terlampaui. Cek Usage Supabase secara berkala.
