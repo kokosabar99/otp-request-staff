@@ -32,3 +32,11 @@ test('light surfaces use subdued blue-gray colors and keep roster tables within 
  assert.match(css,/\.fit-roster table\{width:100%;min-width:0;max-width:100%;table-layout:fixed/);
  assert.match(css,/\.fit-roster tbody tr\{display:grid/);
 });
+
+test('roster names stay on one line and light mode uses opaque, unblurred content surfaces',async()=>{
+ const css=await read('glass.css'),p=themeVars(css,'light');
+ for(const surface of ['glass-top','glass-bottom','chrome'])assert(p[surface].endsWith('ff'),surface);
+ assert.match(css,/\.fit-roster td:first-child strong\{white-space:nowrap;overflow-wrap:normal/);
+ assert.match(css,/\.header-right \.icon-btn\{\s*display:inline-grid;place-items:center;flex:none;padding:0/);
+ assert.match(css,/:root\[data-theme="light"\][^{]*\.app-chrome[^{}]*\{\s*backdrop-filter:none;-webkit-backdrop-filter:none/);
+});
