@@ -1002,3 +1002,42 @@ test('QR recovery restores only unreadable existing secrets, preserves IDs and p
  assert.equal((await db.query('SELECT secret_encrypted FROM otp_accounts WHERE id=$1',[workingId])).rows[0].secret_encrypted,workingCipher);
  const live=await(await call('/accounts/live-codes','POST',{ids:[id]},managerCookie)).json();assert.match(live.codes[0].code,/^\d{6}$/);
 });
+
+test('managers including Master Admin can change only their own active shift without losing session or attendance',async()=>{
+ const [pagi,malam]=[crypto.randomUUID(),crypto.randomUUID()];
+ const disabled=crypto.randomUUID();
+ await db.query("INSERT INTO shifts(id,name,start_time,end_time,active) VALUES($1,'Self shift pagi','07:45','19:45',true),($2,'Self shift malam','19:45','07:45',true),($3,'Self shift nonaktif','07:45','19:45',false)",[pagi,malam,disabled]);
+ const fixture=async(role)=>{
+  const id=crypto.randomUUID(),token=crypto.randomUUID(),username='self-'+id.slice(0,8),hash=await passwordHash('self-test-123');
+  await db.query('INSERT INTO staff(id,name,username,password_hash,role,shift_id) VALUES($1,$2,$3,$4,$5,$6)',[id,username,username,hash,role,pagi]);
+  await db.query("INSERT INTO sessions VALUES($1,$2,now()+interval '1 hour')",[await sha(token),id]);
+  return {id,cookie:'__Host-wdbos='+token,username,hash};
+ };
+ const captain=await fixture('KAPTEN KASIR'),line=await fixture('CS LINE'),regular=await fixture('CS LC');
+ const [setup]=(await db.query('SELECT menu_visibility FROM app_setup WHERE singleton')).rows;
+ await db.query("UPDATE app_setup SET menu_visibility=COALESCE(menu_visibility,'{}'::jsonb)||jsonb_build_object('_masterAdminId',$1::text) WHERE singleton",[captain.id]);
+ try{
+  for(const actor of [captain,line]){
+   const att=crypto.randomUUID();await db.query('INSERT INTO attendance(id,staff_id,shift_id,work_date) VALUES($1,$2,$3,current_date)',[att,actor.id,pagi]);
+   const path='/staff/'+actor.id;
+   const before=(await db.query('SELECT * FROM attendance WHERE id=$1',[att])).rows[0];
+   await assert.rejects(call(path,'PUT',{shift_id:malam,role:'KASIR'},actor.cookie),/shift aktif saja/);
+   await assert.rejects(call(path,'PUT',{shift_id:malam,active:false},actor.cookie),/shift aktif saja/);
+   await assert.rejects(call(path,'PUT',{shift_id:malam,password:'new'},actor.cookie),/shift aktif saja/);
+   await assert.rejects(call(path,'PUT',{shift_id:disabled},actor.cookie),/nonaktif/);
+   await assert.rejects(call(path,'PUT',{shift_id:crypto.randomUUID()},actor.cookie),/tidak tersedia/);
+   await assert.rejects(call(path,'PUT',{shift_id:null},actor.cookie),/shift aktif saja/);
+   assert.equal((await call(path,'PUT',{shift_id:malam},actor.cookie)).status,200);
+   const [after]=(await db.query('SELECT * FROM staff WHERE id=$1',[actor.id])).rows;
+   assert.equal(after.shift_id,malam);assert.equal(after.username,actor.username);assert.equal(after.password_hash,actor.hash);assert.equal(after.active,true);assert.equal(after.role,actor===captain?'KAPTEN KASIR':'CS LINE');
+   assert.deepEqual((await db.query('SELECT * FROM attendance WHERE id=$1',[att])).rows[0],before);
+   const state=await(await call('/state','GET',null,actor.cookie)).json();assert.equal(state.user.shift_id,malam);assert.equal(state.staff.find(s=>s.id===actor.id).shift_id,malam);
+   assert.equal((await db.query('SELECT count(*)::int AS n FROM audit_log WHERE staff_id=$1 AND action=$2',[actor.id,'staff.shift_self_updated:'+actor.id])).rows[0].n,1);
+  }
+  await assert.rejects(call('/staff/'+captain.id,'PUT',{role:'KAPTEN KASIR',shift_id:pagi,active:true},line.cookie),/Admin Master/);
+  await assert.rejects(call('/staff/'+regular.id,'PUT',{shift_id:malam},regular.cookie),/Akses khusus/);
+  await assert.rejects(call('/staff/'+line.id,'PUT',{shift_id:pagi},regular.cookie),/Akses khusus/);
+  await db.query('INSERT INTO staff_leaves(id,staff_id,start_date,end_date,created_by) VALUES($1,$2,current_date,current_date+1,$2)',[crypto.randomUUID(),line.id]);
+  await assert.rejects(call('/staff/'+line.id,'PUT',{shift_id:pagi},line.cookie),/sedang cuti/);
+ }finally{await db.query('UPDATE app_setup SET menu_visibility=$1::jsonb WHERE singleton',[JSON.stringify(setup.menu_visibility)]);}
+});

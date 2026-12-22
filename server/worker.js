@@ -317,7 +317,20 @@ export async function api(request,env,sql){
   return json({ok:true,removed:result.removed,archived:result.archived});
  }
  if(p.startsWith('/api/staff/')&&m==='PUT'){
-  admin();const id=p.split('/').at(-1);if(!uuid(id))fail('ID tidak valid.');if(id===user.id)fail('Gunakan tombol Ganti password untuk password akun Anda sendiri.');
+  admin();const id=p.split('/').at(-1);if(!uuid(id))fail('ID tidak valid.');
+  // Managers may change their own shift only. Keep their role, credentials,
+  // active status, session and historical attendance intact (including Master Admin).
+  if(id===user.id){
+   if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).length!==1||!uuid(b.shift_id))fail('Untuk akun sendiri, pilih shift aktif saja.');
+   const [shift]=await query('SELECT id FROM shifts WHERE id=$1 AND active=true',[b.shift_id]);
+   if(!shift)fail('Shift tidak tersedia atau sudah nonaktif.');
+   const rows=await query(`UPDATE staff SET shift_id=$1 WHERE id=$2 AND active=true AND archived_at IS NULL
+    AND NOT EXISTS (SELECT 1 FROM staff_leaves l WHERE l.staff_id=$2 AND l.cancelled_at IS NULL AND (now() AT TIME ZONE 'Asia/Jakarta')::date BETWEEN start_date AND end_date)
+    AND EXISTS (SELECT 1 FROM shifts s WHERE s.id=$1 AND s.active=true) RETURNING id`,[b.shift_id,user.id]);
+   if(!rows.length)fail('Shift tidak dapat diubah saat sedang cuti atau shift tidak tersedia.',409);
+   if(user.shift_id!==b.shift_id)await audit(user,'staff.shift_self_updated:'+id);
+   return json({ok:true});
+  }
   const [target]=await query('SELECT id,name,username,role FROM staff WHERE id=$1 AND archived_at IS NULL',[id]);if(!target)fail('Staff tidak ditemukan.',404);
   const [master]=await query("SELECT to_jsonb(setup)->'menu_visibility'->>'_masterAdminId' AS id FROM app_setup setup WHERE singleton");
   if(target.id===master?.id)fail('Akun Admin Master hanya dapat mengubah passwordnya sendiri.',403);

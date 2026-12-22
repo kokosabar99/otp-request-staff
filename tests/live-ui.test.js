@@ -325,3 +325,18 @@ test('login and dashboard render without light/dark controls while retaining oth
  assert(!dashboard.includes('data-action="theme"')&&!dashboard.includes('Ganti tema'));
  assert(dashboard.includes('data-action="control-center"')&&dashboard.includes('data-action="notifications"')&&dashboard.includes('data-action="logout"'));
 });
+
+test('own manager staff row offers a shift-only edit, never a delete or credential fields',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();page='staff';document.querySelector=()=>({});globalThis.modalData=null;modal=(title,body,submit)=>{modalData={title,body,submit}};globalThis.saved=null;mutate=async(path,method,body)=>{saved={path,method,body}};`,ctx);
+ const ownRow=vm.runInContext('staffRosterTable("Shift Pagi",[state.staff[0]],"sun")',ctx);
+ assert.match(ownRow,/data-action="edit-staff:s0"/);assert.match(ownRow,/Akun Anda/);assert.doesNotMatch(ownRow,/delete-staff:/);
+ vm.runInContext('editStaff("s0")',ctx);
+ assert.equal(vm.runInContext('modalData.title',ctx),'Ubah shift saya');
+ const modalBody=vm.runInContext('modalData.body',ctx);assert.match(modalBody,/name="shift_id"/);assert.doesNotMatch(modalBody,/name="(?:role|active|password|username|name)"/);
+ await vm.runInContext('modalData.submit({shift_id:"malam"})',ctx);
+ assert.equal(vm.runInContext('JSON.stringify(saved)',ctx),JSON.stringify({path:'/staff/s0',method:'PUT',body:{shift_id:'malam'}}));
+ await assert.rejects(vm.runInContext('modalData.submit({shift_id:"invalid"})',ctx),/Pilih shift aktif/);
+ vm.runInContext('state.user=state.staff[1];editStaff("s1")',ctx);assert.equal(vm.runInContext('modalData.title',ctx),'Ubah shift saya');
+ vm.runInContext('modalData=null;state.user=state.staff[2];editStaff("s2")',ctx);assert.equal(vm.runInContext('modalData',ctx),null);
+});
