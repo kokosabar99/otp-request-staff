@@ -8,5 +8,24 @@
   ],
   "vars": {
     "DB_SCHEMA": "otp_dashboard"
+  },
+  "env": {
+    "production": {
+      "vars": {
+        "DB_SCHEMA": "otp_dashboard"
+      },
+      "hyperdrive": [
+        {
+          "binding": "HYPERDRIVE",
+          "id": "2dc7a20accff41139de67b8e1f2d24aa"
+        }
+      ]
+    },
+    "preview": {
+      "vars": {
+        "DB_SCHEMA": "otp_dashboard"
+      },
+      "hyperdrive": []
+    }
   }
 }

@@ -597,11 +597,13 @@ export async function api(request,env,sql){
 export default {async fetch(request,env){
  const p=new URL(request.url).pathname;
  if(!p.startsWith('/api/'))return env.ASSETS.fetch(request);
- if(p==='/api/health')return json({configured:!!env.DATABASE_URL,service:'WDBOS'});
- if(!env.DATABASE_URL)return json({error:'Database Supabase belum dihubungkan.',code:'NOT_CONFIGURED'},503);
+ const hyperdrive=env.HYPERDRIVE;
+ const connectionString=hyperdrive?.connectionString||env.DATABASE_URL;
+ if(p==='/api/health')return json({configured:!!connectionString,service:'WDBOS'});
+ if(!connectionString)return json({error:'Database Supabase belum dihubungkan.',code:'NOT_CONFIGURED'},503);
  let database;
  try {
-  database=createPostgres(env.DATABASE_URL,{ca:env.DATABASE_CA_CERT});
+  database=createPostgres(connectionString,{ca:env.DATABASE_CA_CERT,hyperdrive:!!hyperdrive?.connectionString});
   return await api(request,env,schemaClient(database,env.DB_SCHEMA||'otp_dashboard'));
  }catch(e){
   const status=e.status||(e.code==='40001'?409:e.code==='23505'?409:e.code==='23503'?400:500);

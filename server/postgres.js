@@ -9,15 +9,17 @@ export function postgresConfig(connectionString,ca){
  return {connectionString,ca};
 }
 
-export function createPostgres(connectionString,{ca}={}){
- const sslOpts=ca?{rejectUnauthorized:true,ca:ca.replace(/\\n/g,'\n')}:true;
+export function createPostgres(connectionString,{ca,hyperdrive=false}={}){
+ // Hyperdrive manages the encrypted origin connection; do not run direct TLS on its internal socket.
+ const sslOpts=hyperdrive?false:ca?{rejectUnauthorized:true,ca:ca.replace(/\\n/g,'\n')}:true;
  const sql=postgresjs(connectionString,{
   ssl:sslOpts,
   max:1,
-  // Supavisor transaction mode does not support prepared statements.
-  prepare:false,
+  // Hyperdrive supports prepared statements; Supavisor transaction mode does not.
+  prepare:hyperdrive,
   connect_timeout:10,
   idle_timeout:0,
+  ...(hyperdrive?{connection:{application_name:'otp-request-staff-hyperdrive'}}:{}),
   // Jangan parse DATE -- pertahankan YYYY-MM-DD untuk WIB
   types:{date:{to:1082,from:[1082],serialize:v=>v,parse:v=>v}},
  });
@@ -32,7 +34,7 @@ export function createPostgres(connectionString,{ca}={}){
  const execute=(q,params=[])=>enqueue(async()=>{
   // postgres.js menggunakan tagged template literals tapi kita butuh $1,$2 style
   // Gunakan unsafe() untuk raw query dengan parameters
-  const result=await sql.unsafe(q,params);
+  const result=await sql.unsafe(q,params,{prepare:hyperdrive});
   return result;
  });
  const query=(q,params=[])=>{
@@ -56,7 +58,7 @@ export function createPostgres(connectionString,{ca}={}){
   const run=async tx=>{
    const txResults=[];
    for(const {q,params} of queries){
-    const r=await tx.unsafe(q,params);
+    const r=await tx.unsafe(q,params,{prepare:hyperdrive});
     txResults.push(r);
    }
    return txResults;
