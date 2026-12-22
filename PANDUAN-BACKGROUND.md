@@ -20,7 +20,11 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
 
 ## Cara pakai
 - Pilih tema Natal, Tahun Baru, Imlek Chinese, Idul Fitri, 17 Agustus, atau Classic Glass.
-  Setiap preset memiliki palet warna gelap/terang dan animasi CSS dekoratif.
+  Setiap preset memiliki palet warna gelap/terang dan ilustrasi CSS animasi asli:
+  Santa melambai, salju turun, kembang api mekar, lampion berayun, bulan sabit dan
+  ketupat, bendera berkibar, atau kristal kaca. Dekorasi berada di tepi dashboard
+  pada desktop dan pada ruang khusus di layar sempit. Preview menunjukkan gerakan
+  di ruang tersendiri di atas contoh panel agar tidak tertutup oleh panel.
 - Pilih **Background kustom** untuk kembali ke media yang sudah tersimpan. Memilih
   preset lain tidak menghapus file sebelumnya.
 - Pilih file JPEG, PNG, GIF, WebP, MP4, atau WebM, maksimal 5 MiB.

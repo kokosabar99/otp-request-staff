@@ -85,7 +85,7 @@ test('mobile navigation and menu preserve staff permissions and expose all manag
  vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='KASIR';page='attendance';mobileMenu();`,ctx);html=vm.runInContext('mobileNavigation()',ctx);assert(!html.includes('data-page="dashboard"'));assert(html.includes('mobile-nav-count:4'));assert(html.includes('data-page="shift"'));assert(vm.runInContext(`!menuHtml.includes('KELOLA OTP')&&!menuHtml.includes('WHITELIST')`,ctx));assert(vm.runInContext(`menuHtml.includes('Pasang ke layar utama')`,ctx));
  for(const role of ['CS LC','KASIR']){
   ctx.staffRole=role;
-  vm.runInContext(`state.user.role=staffRole;mobileMenu();renderPage=()=>{};globalThis.appNode={};document.documentElement={dataset:{}};document.querySelector=()=>appNode;render();`,ctx);
+  vm.runInContext(`state.user.role=staffRole;mobileMenu();renderPage=()=>{};globalThis.appNode={};document.documentElement={dataset:{}};document.querySelector=selector=>selector==='#app'?appNode:null;render();`,ctx);
   assert(vm.runInContext(`menuHtml.includes('Ganti password')&&appNode.innerHTML.includes('data-action="password"')`,ctx));
  }
 });
@@ -289,7 +289,13 @@ test('seasonal gallery offers six shared themes plus custom media, and draft cha
  assert.equal(vm.runInContext("presetOf({mediaId:'legacy'})",ctx),'custom');
  assert.equal(vm.runInContext("presetOf({})",ctx),'classic');
  vm.runInContext("const exampleLayer={style:{setProperty(){}},dataset:{},replaceChildren(){this.innerHTML=''}};renderSeasonEffects(exampleLayer,'christmas');",ctx);
- assert.equal(vm.runInContext("exampleLayer.innerHTML.match(/scene-particle/g).length",ctx),12);
+ assert.equal(vm.runInContext("exampleLayer.innerHTML.match(/scene-particle/g).length",ctx),18);
+ for(const [preset,classes] of Object.entries({christmas:['fest-santa','fest-tree'],'new-year':['fest-firework','firework-rocket'],'lunar-new-year':['fest-lantern','lantern-tassel'],eid:['fest-moon','fest-ketupat'],independence:['fest-flag','flag-cloth'],classic:['fest-crystal']})){
+  vm.runInContext('renderSeasonEffects(exampleLayer,'+JSON.stringify(preset)+')',ctx);
+  const art=vm.runInContext('exampleLayer.innerHTML',ctx);
+  for(const cls of classes)assert(art.includes(cls),cls);
+  assert(art.includes('scene-rail-0')&&art.includes('scene-rail-1'));
+ }
  vm.runInContext("renderSeasonEffects(exampleLayer,'custom')",ctx);
  assert.equal(vm.runInContext('exampleLayer.hidden',ctx),true);
 });

@@ -146,7 +146,7 @@ function mobileNavigation(){
 function mobileMenu(){
  modal('Menu dashboard',`<div class="mobile-profile"><strong>${esc(state.user.name)}</strong>${rolePill(state.user.role)}</div><div class="mobile-menu-grid">${navs.filter(allowedNav).map(([id,label,ico])=>`<button class="btn" data-page="${id}">${icon(ico)} ${id==='shift'&&!isAdmin()?'SHIFT':label}</button>`).join('')}</div><div class="mobile-menu-tools">${btn('Ganti password','password','','lock')}${btn('Pasang ke layar utama','install-app','','plus')}${btn('Keluar','logout','danger','logout')}</div>`);
 }
-function render(){if(!state)return renderAuth();if(!page||!allowedNav([page]))page=defaultPage();const u=state.user;$('#app').innerHTML=`<div class="app-chrome"><header class="header"><div class="header-inner"><div class="header-identity"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="header-clock">${icon('calendar')}<div><div class="muted" data-header-date>${dateLabel()}</div><div class="header-clock-time"><span data-clock>${fullTime()}</span> <span class="muted tiny">WIB</span></div></div></div></div><div class="header-right">${themeBtn()}${canOpenControlCenter()?`<button class="icon-btn" data-action="control-center" aria-label="Control Center" title="Control Center" aria-haspopup="dialog">${icon('sliders')}</button>`:''}${isAdmin()?`<button class="icon-btn" data-action="notifications" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">${icon('bell')}</button>`:''}<div class="divider"></div><div class="user-info"><strong>${esc(u.name)}</strong><span>${esc(u.role)}</span></div><button class="icon-btn" data-action="password" title="Ganti password" aria-label="Ganti password">${icon('lock')}</button><button class="icon-btn" data-action="logout" title="Keluar" aria-label="Keluar">${icon('logout')}</button></div></div></header><div class="nav-wrap"><nav class="nav" aria-label="Menu utama">${navs.filter(allowedNav).map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}" ${page===n[0]?'aria-current="page"':''}>${icon(n[2])}${n[0]==='shift'&&!isAdmin()?'SHIFT':n[1]}</button>`).join('')}</nav></div></div><main id="main"></main>${mobileNavigation()}`;renderPage();}
+function render(){if(!state)return renderAuth();if(!page||!allowedNav([page]))page=defaultPage();const u=state.user;$('#app').innerHTML=`<div class="app-chrome"><header class="header"><div class="header-inner"><div class="header-identity"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="header-clock">${icon('calendar')}<div><div class="muted" data-header-date>${dateLabel()}</div><div class="header-clock-time"><span data-clock>${fullTime()}</span> <span class="muted tiny">WIB</span></div></div></div></div><div class="header-right">${themeBtn()}${canOpenControlCenter()?`<button class="icon-btn" data-action="control-center" aria-label="Control Center" title="Control Center" aria-haspopup="dialog">${icon('sliders')}</button>`:''}${isAdmin()?`<button class="icon-btn" data-action="notifications" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">${icon('bell')}</button>`:''}<div class="divider"></div><div class="user-info"><strong>${esc(u.name)}</strong><span>${esc(u.role)}</span></div><button class="icon-btn" data-action="password" title="Ganti password" aria-label="Ganti password">${icon('lock')}</button><button class="icon-btn" data-action="logout" title="Keluar" aria-label="Keluar">${icon('logout')}</button></div></div></header><div class="nav-wrap"><nav class="nav" aria-label="Menu utama">${navs.filter(allowedNav).map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}" ${page===n[0]?'aria-current="page"':''}>${icon(n[2])}${n[0]==='shift'&&!isAdmin()?'SHIFT':n[1]}</button>`).join('')}</nav></div></div><div id="seasonal-strip" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><main id="main"></main>${mobileNavigation()}`;renderPage();const background=currentBackground();renderSeasonEffects($('#seasonal-strip'),presetOf(background),background.opacity,background.brightness);}
 function pageHead(title,sub,actions=''){return `<div class="page-head"><div><div class="eyebrow">WORKSPACE / ${esc(navs.find(n=>n[0]===page)?.[1]||'DASHBOARD')}</div><h1>${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${actions}</div>`;}
 function metric(label,value,note,ico,color=''){return `<div class="metric"><div><div class="metric-label">${label}</div><div class="metric-value ${color}">${value}</div><div class="metric-note">${note}</div></div><div class="metric-icon ${color}">${icon(ico)}</div></div>`;}
 function attToday(){return state.attendance.filter(a=>isCurrentAttendance(a,state.shifts.find(s=>s.id===a.shift_id),new Date()));}
@@ -584,19 +584,33 @@ async function removeStaffFromDirectory(kind,id){
 }
 // Shared media stays outside the rerendered dashboard. Only metadata is polled.
 const themePresets=[
- {id:'christmas',name:'Natal',description:'Evergreen, merah cranberry & salju emas',symbol:'❄'},
- {id:'new-year',name:'Tahun Baru',description:'Midnight sapphire & kembang api champagne',symbol:'✦'},
- {id:'lunar-new-year',name:'Imlek Chinese',description:'Merah ruby, lentera & emas keberuntungan',symbol:'福'},
- {id:'eid',name:'Idul Fitri',description:'Emerald, bulan sabit & motif ketupat',symbol:'☾'},
- {id:'independence',name:'17 Agustus',description:'Merah putih & pita kemerdekaan',symbol:'🇮🇩'},
+ {id:'christmas',name:'Natal',description:'Santa Claus, salju turun & pohon Natal',symbol:'❄'},
+ {id:'new-year',name:'Tahun Baru',description:'Kembang api emas & langit sapphire',symbol:'✦'},
+ {id:'lunar-new-year',name:'Imlek Chinese',description:'Lampion merah berayun & kilau emas',symbol:'福'},
+ {id:'eid',name:'Idul Fitri',description:'Bulan sabit emas & ketupat anyaman',symbol:'☾'},
+ {id:'independence',name:'17 Agustus',description:'Bendera berkibar & pita merah putih',symbol:'🇮🇩'},
  {id:'classic',name:'Classic Glass',description:'Biru sapphire, kaca premium & kilau lembut',symbol:'◇'},
  {id:'custom',name:'Background kustom',description:'Gambar, GIF atau video pilihan Anda',symbol:'▧'}
 ];
 const backgroundDefault={revision:0,mediaId:null,opacity:65,brightness:85,byteSize:0,preset:'classic'};
 const presetOf=meta=>themePresets.some(t=>t.id===meta?.preset)?meta.preset:meta?.mediaId?'custom':'classic';
 const presetInfo=id=>themePresets.find(t=>t.id===id)||themePresets[5];
-const sceneSymbols={christmas:['❄','✧','·'], 'new-year':['✦','✧','·'], 'lunar-new-year':['','✦','·'],eid:['☾','✧','◇'],independence:['','✦','·'],classic:['◇','✧','·']};
-// Deterministic, inexpensive CSS animations rendered only once per selected theme.
+// Original CSS illustrations; no media downloads or animation timers.
+const sceneSymbols={christmas:['❄','✧','·'],'new-year':['✦','✧','·'],'lunar-new-year':['✦','✧','·'],eid:['✧','✦','·'],independence:['✦','✧','·'],classic:['◇','✧','·']};
+const sceneArt={
+ santa:'<span class="fest-santa"><i class="santa-body"></i><i class="santa-arm"></i><i class="santa-head"><i class="santa-beard"></i><i class="santa-hat"></i><i class="santa-eyes"></i></i><i class="santa-belt"></i><i class="santa-boots"></i></span>',
+ tree:'<span class="fest-tree"><i class="tree-star">✦</i><i class="tree-tier tree-1"></i><i class="tree-tier tree-2"></i><i class="tree-tier tree-3"></i><i class="tree-lights"></i><i class="tree-gift"></i></span>',
+ lantern:'<span class="fest-lantern"><i class="lantern-cord"></i><i class="lantern-globe"><i>福</i></i><i class="lantern-cap"></i><i class="lantern-tassel"></i></span>',
+ fireworks:'<span class="fest-firework"><i class="firework-rocket"></i><i class="firework-rays"></i><i class="firework-sparks"></i><i class="firework-center"></i></span>',
+ moon:'<span class="fest-moon"><i class="moon-disc"></i><i class="moon-star">✦</i><i class="moon-star-small">✧</i></span>',
+ ketupat:'<span class="fest-ketupat"><i class="ketupat-cord"></i><i class="ketupat-weave"></i><i class="ketupat-tail"></i></span>',
+ flag:'<span class="fest-flag"><i class="flag-pole"></i><i class="flag-cloth">'+Array.from({length:9},(_,i)=>'<b style="--wave-delay:-'+(i*.17)+'s"></b>').join('')+'</i></span>',
+ ribbon:'<span class="fest-ribbon"><i></i><i></i><i></i><i></i><i></i></span>',
+ crystal:'<span class="fest-crystal"><i></i><i></i><i></i></span>'
+};
+const scenePairs={christmas:[['santa','tree'],['tree','santa']], 'new-year':[['fireworks','fireworks'],['fireworks','fireworks']], 'lunar-new-year':[['lantern','lantern'],['lantern','lantern']],eid:[['moon','ketupat'],['ketupat','moon']],independence:[['flag','ribbon'],['ribbon','flag']],classic:[['crystal','crystal'],['crystal','crystal']]};
+// Rails keep the main animation in the side gutters. A separate shallow scene
+// is displayed on narrow screens and inside the preview, never above text.
 function renderSeasonEffects(layer,preset,opacity=65,brightness=85){
  if(!layer)return;
  layer.style.setProperty('--scene-intensity',String(Math.max(0,Math.min(100,opacity))/100));
@@ -604,10 +618,11 @@ function renderSeasonEffects(layer,preset,opacity=65,brightness=85){
  layer.hidden=!Object.hasOwn(sceneSymbols,preset);
  if(layer.dataset.scene===preset)return;
  layer.dataset.scene=preset;
- const symbols=sceneSymbols[preset];
+ const symbols=sceneSymbols[preset],pairs=scenePairs[preset];
  if(!symbols){layer.replaceChildren();return;}
- const points=[[4,12,52],[91,9,66],[8,40,29],[94,44,37],[3,74,46],[88,81,35],[21,5,21],[78,23,18],[16,91,28],[72,94,27],[37,3,14],[62,81,20]];
- layer.innerHTML='<i class="scene-feature scene-feature-left"></i><i class="scene-feature scene-feature-right"></i>'+points.map(([x,y,size],i)=>'<i class="scene-particle scene-kind-'+(i%3)+'" style="--x:'+x+'%;--y:'+y+'%;--size:'+size+'px;--delay:-'+(i*1.6)+'s;--duration:'+(12+i%5*3)+'s">'+symbols[i%3]+'</i>').join('');
+ const rails=pairs.map((pair,index)=>'<div class="scene-rail scene-rail-'+index+'">'+pair.map((art,i)=>'<div class="scene-ornament scene-ornament-'+art+'" style="--motion-delay:-'+(index*2.1+i*1.4)+'s">'+sceneArt[art]+'</div>').join('')+'</div>').join('');
+ const points=[[3,8,25],[94,13,20],[6,40,18],[93,44,26],[5,71,23],[90,81,16],[21,5,21],[78,23,18],[16,91,22],[72,94,16],[37,3,15],[62,81,17],[11,18,28],[85,55,22],[4,88,18],[96,66,25],[19,35,16],[79,15,18]];
+ layer.innerHTML=rails+points.map(([x,y,size],i)=>'<i class="scene-particle scene-kind-'+(i%3)+'" style="--x:'+x+'%;--y:'+y+'%;--size:'+size+'px;--delay:-'+(i*1.1)+'s;--duration:'+(5+i%5*1.35)+'s">'+symbols[i%3]+'</i>').join('');
 }
 const backgroundFormats=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm'];
 const currentBackground=()=>state?.background||backgroundDefault;
@@ -640,6 +655,7 @@ function applyGlobalBackground(){
  if(!layer)return;
  if(preset)document.documentElement.dataset.seasonalTheme=preset;else delete document.documentElement.dataset.seasonalTheme;
  renderSeasonEffects($('#seasonal-background'),preset,meta.opacity,meta.brightness);
+ renderSeasonEffects($('#seasonal-strip'),preset,meta.opacity,meta.brightness);
  const video=!!src&&meta.mimeType?.startsWith('video/');
  const path=video?src:'';
  if(path!==bgVideoPath){
@@ -704,7 +720,7 @@ function backgroundPage(){
  <p id="background-file-label" class="muted background-file-label"></p></div>
  <div class="background-range"><label for="background-opacity">Intensitas dekorasi / media <strong id="background-opacity-value">${bgDraft.opacity}%</strong></label><input id="background-opacity" type="range" min="0" max="100" value="${bgDraft.opacity}"><div class="range-ends"><span>Transparan</span><span>Jelas</span></div></div>
  <div class="background-range"><label for="background-brightness">Kecerahan dekorasi / media <strong id="background-brightness-value">${bgDraft.brightness}%</strong></label><input id="background-brightness" type="range" min="25" max="120" value="${bgDraft.brightness}"><div class="range-ends"><span>Redup</span><span>Terang</span></div></div>
- <div class="info-box background-note">${icon('shield')}<span>Animasi berada di belakang panel, tidak mengganggu teks, dan menghormati pengaturan pengurangan gerak. Tema tidak mengubah data atau izin staff.</span></div>
+ <div class="info-box background-note">${icon('shield')}<span>Animasi berada di sisi dashboard atau ruang dekorasi khusus, tidak menutupi teks. Jika perangkat mengaktifkan pengurangan gerak, dekorasi tampil tanpa gerakan. Tema tidak mengubah data atau izin staff.</span></div>
  <div class="actions background-actions">${btn('Simpan untuk semua staff','background-save','primary','check')}${btn('Muat pengaturan terbaru','background-reload','','refresh')}</div><div class="season-reset">${btn('Hapus media & kembali ke Classic','background-reset','','trash')}</div></section>
  <section class="card background-settings background-preview-card"><div class="season-preview-heading"><div><h2>Preview tampilan</h2><p class="muted" id="background-preview-title">${presetInfo(selected).name}</p></div><span class="pill gold">Preview</span></div>
  <p class="muted">Belum diterapkan kepada staff sampai Anda menyimpan.</p>

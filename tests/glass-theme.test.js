@@ -67,5 +67,8 @@ test('six seasonal CSS palettes have contrast-safe text, decorative-only animati
  assert.match(css,/\.season-effects\{[^}]*pointer-events:none;z-index:0/);
  assert.match(css,/prefers-reduced-motion:reduce\)\{\.season-effects \*\{animation:none!important/);
  assert.match(css,/#app\{position:relative;z-index:1\}/);
+ for(const key of ['fest-snowfall','fest-santa-wave','fest-lantern-swing','fest-firework','fest-rocket','fest-flag-wave','fest-float'])assert(css.includes('@keyframes '+key));
+ assert(css.includes('.background-preview:not([data-seasonal-theme="custom"]){padding-top:156px}'));
+ assert(css.includes('#seasonal-strip:not([hidden]){display:block;position:relative'));
  assert(!css.includes('http://')&&!css.includes('https://'));
 });

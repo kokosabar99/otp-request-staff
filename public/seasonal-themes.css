@@ -79,47 +79,111 @@
 }
 :root[data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]) .app-chrome{background:var(--chrome);}
 :root[data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]) .nav button.active{border-color:var(--gold2)}
-/* Independent background scene; absolutely no pointer targets over the dashboard. */
+/* Decorative motion is isolated from every text and control surface. */
 .season-effects{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:0;isolation:isolate;opacity:var(--scene-intensity,.65);filter:brightness(var(--scene-brightness,.85))}
 .season-effects[hidden],.background-media-layer[hidden],#background-custom-media[hidden]{display:none!important}
-#seasonal-background{position:fixed}
-.season-particle{position:absolute;left:var(--x);top:var(--y);font-style:normal;font-size:var(--size);line-height:1;color:var(--fest-particle);text-shadow:0 0 14px color-mix(in srgb,var(--fest-accent) 55%,transparent);opacity:.7;animation:scene-drift var(--duration) ease-in-out var(--delay) infinite alternate}
-@keyframes scene-drift{0%{transform:translate3d(-7px,-22px,0);opacity:.3}100%{transform:translate3d(10px,25px,0);opacity:.8}}
-@keyframes scene-twinkle{0%,100%{transform:scale(.85);opacity:.22}50%{transform:scale(1.1);opacity:.78}}
-@keyframes scene-rise{from{transform:translateY(38px) scale(.8);opacity:.2}to{transform:translateY(-35px) scale(1.1);opacity:.8}}
-@keyframes scene-sway{0%{transform:rotate(-6deg) translateY(-4px)}100%{transform:rotate(6deg) translateY(7px)}}
-@keyframes scene-firework{0%,100%{transform:scale(.55);opacity:.08}45%{transform:scale(1.3);opacity:.9}80%{transform:scale(1.45);opacity:.35}}
-.scene-feature{position:absolute;bottom:-3%;width:clamp(100px,20vw,310px);height:clamp(150px,47vh,480px);opacity:.4;pointer-events:none;filter:drop-shadow(0 4px 10px #18202128)}
-.scene-feature-left{left:-3%}.scene-feature-right{right:-3%;transform:scaleX(-1)}
-/* Christmas: evergreen silhouettes, gold ornaments, soft falling snow. */
-[data-seasonal-theme="christmas"] .scene-feature{background:linear-gradient(145deg,#dcbb73 0%,#376148 23%,#173e32 74%);clip-path:polygon(48% 0,77% 30%,64% 30%,91% 55%,72% 54%,100% 82%,56% 82%,56% 100%,42% 100%,42% 82%,0 82%,27% 54%,9% 55%,35% 30%,23% 30%);}
-[data-seasonal-theme="christmas"] .scene-particle{animation-name:scene-drift}
-[data-seasonal-theme="christmas"] .scene-kind-1{color:#efcc89;animation-name:scene-twinkle}
-/* New Year: fine champagne fireworks behind the dashboard. */
-[data-seasonal-theme="new-year"] .scene-feature{bottom:8%;height:22vw;max-height:320px;opacity:.37;background:repeating-conic-gradient(from 16deg,var(--fest-accent) 0deg 1deg,transparent 2deg 17deg);mask-image:radial-gradient(transparent 18%,#000 35%,#000 52%,transparent 71%);}
-[data-seasonal-theme="new-year"] .scene-kind-0{width:calc(var(--size)*1.8);height:calc(var(--size)*1.8);font-size:0;background:repeating-conic-gradient(from 6deg,var(--fest-accent) 0deg 1.8deg,transparent 3deg 20deg);mask-image:radial-gradient(transparent 10%,#000 23%,#000 58%,transparent 71%);animation:scene-firework var(--duration) ease-out var(--delay) infinite}
-[data-seasonal-theme="new-year"] .scene-kind-1{animation-name:scene-rise}
-/* Imlek: red silk lanterns with metallic vertical seams and tasseled ends. */
-[data-seasonal-theme="lunar-new-year"] .scene-feature{background:repeating-linear-gradient(45deg,transparent 0 14px,#f2cc7b30 14px 16px,transparent 17px 29px);mask-image:linear-gradient(to top,#000,transparent);height:52vh}
-[data-seasonal-theme="lunar-new-year"] .scene-kind-0{width:calc(var(--size)*1.15);height:var(--size);border-radius:48%;background:repeating-linear-gradient(90deg,transparent 0 14%,#eab25570 15% 18%,transparent 19% 23%),linear-gradient(90deg,#8e2730,#db5250 48%,#9c2437);border:1px solid #eabd72;box-shadow:inset 0 0 11px #6d1e2790,0 0 15px #e4a66140;animation:scene-sway var(--duration) ease-in-out var(--delay) infinite alternate;transform-origin:top}
-[data-seasonal-theme="lunar-new-year"] .scene-kind-0:before{content:"";position:absolute;top:-4px;left:25%;width:50%;height:5px;border-radius:2px;background:#f0cd8a}
-[data-seasonal-theme="lunar-new-year"] .scene-kind-0:after{content:"";position:absolute;top:100%;left:45%;width:10%;height:40%;border-radius:2px;background:linear-gradient(#e5b76b,#a62b30)}
-[data-seasonal-theme="lunar-new-year"] .scene-kind-1{animation-name:scene-twinkle}
-/* Idul Fitri: crescent, geometric diamonds, traces of an intricate arch. */
-[data-seasonal-theme="eid"] .scene-feature{border:2px solid color-mix(in srgb,var(--fest-accent) 65%,transparent);border-radius:50% 50% 0 0;box-shadow:inset 0 0 0 10px #ddc58d15,inset 0 0 0 12px #ddc58d32;opacity:.25;height:42vh;background:repeating-linear-gradient(45deg,transparent 0 24px,#e8c88a17 25px 26px,transparent 27px 52px),repeating-linear-gradient(-45deg,transparent 0 24px,#e8c88a17 25px 26px,transparent 27px 52px)}
-[data-seasonal-theme="eid"] .scene-kind-0{font-size:calc(var(--size)*1.55);animation-name:scene-sway;opacity:.75}
-[data-seasonal-theme="eid"] .scene-kind-2{animation-name:scene-twinkle}
-/* Indonesian Independence: flowing red-and-white flags, restrained gold sparks. */
-[data-seasonal-theme="independence"] .scene-feature{height:19vw;max-height:220px;opacity:.35;background:linear-gradient(165deg,#ab2639 0 47%,#f0e6de 48% 96%);clip-path:polygon(0 0,30% 10%,60% 0,100% 16%,100% 80%,65% 64%,30% 74%,0 64%);}
-[data-seasonal-theme="independence"] .scene-kind-0{width:calc(var(--size)*1.5);height:var(--size);border-radius:3px 7px 3px 7px;background:linear-gradient(to bottom,#c03948 0 50%,#f6eee8 50% 100%);box-shadow:0 3px 12px #2b142a3b;animation:scene-sway var(--duration) ease-in-out var(--delay) infinite alternate}
-[data-seasonal-theme="independence"] .scene-kind-1{animation-name:scene-twinkle;color:var(--fest-accent)}
-/* The original glass palette remains intact; ambient crystal glints only. */
-[data-seasonal-theme="classic"] .scene-feature{height:24vw;max-height:300px;background:linear-gradient(145deg,#a9d6ea26,#7ea0c226,transparent);border:1px solid #b8cfe933;border-radius:50%;opacity:.4}
-[data-seasonal-theme="classic"] .scene-particle{animation-name:scene-twinkle;opacity:.4;text-shadow:0 0 16px #c5defa84}
-:root[data-theme="light"][data-seasonal-theme="classic"] .scene-particle,:root[data-theme="light"] .background-preview[data-seasonal-theme="classic"] .scene-particle{color:#58768d}
+#seasonal-background{position:fixed;top:100px}
+#seasonal-strip{display:none}
+.scene-rail{position:absolute;top:4%;bottom:4%;width:clamp(62px,calc((100vw - var(--compact-width,1120px))/2 + 8px),235px);display:flex;flex-direction:column;justify-content:space-around;align-items:center;gap:26px;z-index:1}
+.scene-rail-0{left:4px}.scene-rail-1{right:4px}
+.scene-ornament{position:relative;width:100%;max-width:178px;aspect-ratio:1;display:grid;place-items:center;container-type:inline-size;flex-shrink:0}
+.scene-ornament>span{position:relative;display:block;width:90%;aspect-ratio:1;container-type:inline-size;animation-delay:var(--motion-delay,0s)!important}
+.scene-ornament i,.scene-ornament b{position:absolute;display:block;font-style:normal}
+.scene-particle{position:absolute;left:var(--x);top:var(--y);font-style:normal;font-size:var(--size);line-height:1;color:var(--fest-particle);text-shadow:0 0 9px var(--fest-accent);opacity:.85;animation:fest-twinkle var(--duration) ease-in-out var(--delay) infinite}
+@keyframes fest-twinkle{0%,100%{transform:scale(.82);opacity:.25}50%{transform:scale(1.12);opacity:1}}
+@keyframes fest-snowfall{0%{transform:translate3d(-8px,-90px,0) rotate(-35deg);opacity:0}14%{opacity:.95}83%{opacity:.85}100%{transform:translate3d(15px,150px,0) rotate(80deg);opacity:0}}
+@keyframes fest-float{0%,100%{transform:translateY(-6px) rotate(-3deg)}50%{transform:translateY(7px) rotate(3deg)}}
+@keyframes fest-santa-wave{0%,100%{transform:rotate(24deg)}50%{transform:rotate(-37deg)}}
+@keyframes fest-lantern-swing{0%,100%{transform:rotate(-7deg)}50%{transform:rotate(7deg)}}
+@keyframes fest-glow{0%,100%{opacity:.7}50%{opacity:1}}
+@keyframes fest-firework{0%,12%{transform:scale(.12);opacity:0}20%{transform:scale(.28);opacity:.98}45%{transform:scale(1);opacity:1}79%{transform:scale(1.17);opacity:.12}100%{transform:scale(1.19);opacity:0}}
+@keyframes fest-rocket{0%{transform:translateY(45cqw);opacity:0}6%{opacity:1}18%{transform:translateY(0);opacity:1}23%,100%{opacity:0}}
+@keyframes fest-flag-wave{0%,100%{transform:translateY(-6%) skewY(-9deg);filter:brightness(1.08)}50%{transform:translateY(6%) skewY(9deg);filter:brightness(.82)}}
+@keyframes fest-ribbon{0%,100%{transform:translateY(-4px) rotate(-6deg)}50%{transform:translateY(7px) rotate(9deg)}}
+/* Santa: three-dimensional red velvet, fur, warm face and waving mitten. */
+.fest-santa{animation:fest-float 4s ease-in-out infinite;filter:drop-shadow(0 5px 8px #18162058)}
+.santa-body{left:22%;top:48%;width:56%;height:40%;border-radius:42% 42% 28% 28%;background:linear-gradient(110deg,#8d1324,#dc4b45 46%,#a91d30);border:1px solid #e87869;box-shadow:inset 0 -5px 9px #59132c7a}
+.santa-body:after{content:"";position:absolute;bottom:0;left:2%;right:2%;height:13%;border-radius:30%;background:linear-gradient(#fff9ed,#d1d3d5)}
+.santa-head{left:26%;top:22%;width:48%;height:43%;border-radius:43% 43% 48% 48%;background:radial-gradient(ellipse at 30% 45%,#ffe5c7,#e7aa85 63%,#b87161)}
+.santa-beard{left:-5%;width:110%;top:48%;height:68%;border-radius:35% 35% 53% 53%;background:radial-gradient(circle at 31% 30%,#fffdf8,#eee9dd 52%,#c1c4c2);box-shadow:inset 0 -3px 5px #abafab6b}
+.santa-beard:before{content:"";position:absolute;left:39%;top:12%;width:26%;height:12%;border-radius:50%;background:#965454}
+.santa-eyes{width:9%;height:10%;top:32%;left:30%;border-radius:50%;background:#382f32;box-shadow:17cqw 0 #382f32}
+.santa-hat{left:-12%;top:-55%;width:124%;height:70%;border-radius:60% 80% 5% 5%;transform:rotate(-10deg);background:linear-gradient(105deg,#a61f31,#e94e42 50%,#9b1b2e);box-shadow:inset 0 3px 5px #f7907e88}
+.santa-hat:before{content:"";position:absolute;bottom:-9%;height:25%;left:-3%;right:-3%;border-radius:30%;background:linear-gradient(#fffdf6,#cccfd1)}
+.santa-hat:after{content:"";position:absolute;right:-8%;top:8%;width:24%;aspect-ratio:1;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#c8d0d5)}
+.santa-arm{left:70%;top:51%;width:20%;height:30%;border-radius:48%;background:linear-gradient(90deg,#a51d2b,#e65148);transform-origin:25% 90%;animation:fest-santa-wave 1.9s ease-in-out infinite}
+.santa-arm:after{content:"";position:absolute;top:-12%;left:-4%;width:108%;height:37%;border-radius:50%;background:linear-gradient(#fff9ec,#c8c9ce);box-shadow:0 -6cqw 0 -2cqw #bf2a34}
+.santa-belt{left:23%;top:74%;width:54%;height:8%;background:#24232b;border-radius:20%}
+.santa-belt:after{content:"";position:absolute;width:23%;height:145%;left:39%;top:-23%;border:2cqw solid #e3b55d;border-radius:12%}
+.santa-boots{left:25%;top:86%;width:22%;height:10%;background:#22242e;border-radius:4% 12% 45% 35%;box-shadow:29cqw 0 #22242e}
+.fest-tree{filter:drop-shadow(0 5px 8px #192b2366);animation:fest-float 6s ease-in-out infinite}
+.tree-star{left:41%;top:0;color:#ffe2a1;font-size:22cqw;line-height:1;text-shadow:0 0 12px #f8d27d;z-index:4;animation:fest-glow 2s ease-in-out infinite}
+.tree-tier{left:10%;width:80%;height:46%;clip-path:polygon(50% 0,100% 100%,0 100%);background:linear-gradient(111deg,#b8d0a5 0%,#397b59 26%,#1c503c 65%,#143a32);border-radius:15%}
+.tree-1{top:14%;transform:scale(.68);z-index:3}.tree-2{top:30%;transform:scale(.85);z-index:2}.tree-3{top:48%;z-index:1}
+.tree-lights{left:31%;top:44%;width:6%;aspect-ratio:1;border-radius:50%;background:#ffe8ac;box-shadow:19cqw -12cqw #d94242,27cqw 7cqw #ffdf7c,-9cqw 18cqw #fdbc57,17cqw 30cqw #f7e6be,-14cqw 35cqw #dd5959,35cqw 36cqw #f0c170;z-index:4;animation:fest-glow 2.5s ease-in-out infinite}
+.tree-gift{left:58%;top:78%;width:31%;height:23%;z-index:5;border:1px solid #f0c68b;border-radius:6%;background:linear-gradient(90deg,transparent 40%,#e2ba6e 40% 57%,transparent 57%),linear-gradient(0deg,#ae1e37 40%,#e5bc70 40% 57%,#be3640 57%);box-shadow:0 4px 8px #17291c50}
+[data-scene="christmas"] .scene-particle{animation-name:fest-snowfall;color:#fff;opacity:.85}
+:root[data-theme="light"] [data-scene="christmas"] .scene-particle{color:#fff;text-shadow:0 0 4px #435f5e,0 0 9px #fff}
+[data-scene="christmas"] .scene-kind-1{color:#e9c77c}
+/* New Year: expanding glittering rays, dotted outer sparks and rising rocket. */
+.fest-firework{--burst:#ffd98a;--burst2:#f6eee0}
+.scene-rail-1 .fest-firework{--burst:#a7ccf5;--burst2:#fff0b2}
+.scene-ornament-fireworks:nth-child(2) .fest-firework{--burst:#eaa9cf;--burst2:#ffe8b3}
+.firework-rays,.firework-sparks,.firework-center{inset:1%;border-radius:50%;animation:fest-firework 4.8s cubic-bezier(.12,.55,.26,1) var(--motion-delay) infinite}
+.firework-rays{background:repeating-conic-gradient(from 9deg,var(--burst) 0deg 1.3deg,transparent 2.4deg 17deg);mask-image:radial-gradient(transparent 9%,#000 17% 29%,transparent 30% 37%,#000 39% 60%,transparent 64%);filter:drop-shadow(0 0 4px var(--burst))}
+.firework-sparks{inset:0;background:repeating-conic-gradient(from 20deg,var(--burst2) 0 2.5deg,transparent 3deg 14deg);mask-image:radial-gradient(transparent 58%,#000 60% 67%,transparent 69%)}
+.firework-center{inset:16%;background:repeating-conic-gradient(var(--burst2) 0 3deg,transparent 4deg 31deg);mask-image:radial-gradient(#000 0 18%,transparent 21% 37%,#000 39% 45%,transparent 48%)}
+.firework-rocket{top:49%;left:49%;width:3%;height:23%;border-radius:50%;background:linear-gradient(#fffbc7,#f6cf77,transparent);animation:fest-rocket 4.8s linear var(--motion-delay) infinite}
+:root[data-theme="light"] [data-scene="new-year"] .fest-firework{--burst:#98651d;--burst2:#a97b32}
+:root[data-theme="light"] [data-scene="new-year"] .scene-rail-1 .fest-firework{--burst:#375f96;--burst2:#92618e}
+/* Imlek: silk lantern, gold collars, visible tassels and a glowing center. */
+.fest-lantern{animation:fest-lantern-swing 3.4s ease-in-out infinite;transform-origin:50% 0;filter:drop-shadow(0 5px 8px #4c1a2150)}
+.lantern-cord{left:49%;top:0;width:2%;height:15%;background:#edc789}
+.lantern-globe{left:11%;top:17%;width:78%;height:54%;border-radius:46% 46% 45% 45%;border:1px solid #e9b762;background:repeating-linear-gradient(90deg,transparent 0 11%,#f5c071b3 12% 14%,transparent 15% 21%),radial-gradient(ellipse at 45% 46%,#fa9770 0%,#c82e38 44%,#8a172b 83%);box-shadow:inset 7px 0 12px #a31727,inset -7px 0 13px #6e122a,0 0 17px #f0a65466}
+.lantern-globe i{inset:17% 0 0;text-align:center;color:#ffe2a0;font-size:29cqw;font-weight:700;line-height:1.3;text-shadow:0 1px 4px #751727;background:radial-gradient(#b32e36 0 28%,transparent 29%)}
+.lantern-cap{left:35%;top:13%;width:30%;height:7%;border-radius:15%;background:linear-gradient(#ffe6a5,#b27b37);box-shadow:0 52cqw #d9a85d}
+.lantern-tassel{left:43%;top:73%;width:14%;height:23%;border-radius:10% 10% 35% 35%;background:repeating-linear-gradient(90deg,#dca85b 0 1px,#9b283c 2px 4px);border-top:4px solid #f0d089}
+.scene-ornament-lantern:nth-child(2){max-width:140px}
+/* Eid: embossed moon and hanging woven ketupat with two palm-leaf tails. */
+.fest-moon{animation:fest-float 4.8s ease-in-out infinite;filter:drop-shadow(0 2px 8px #f0c46b5e)}
+.moon-disc{left:13%;top:12%;width:76%;aspect-ratio:1;border-radius:50%;background:linear-gradient(140deg,#fff3c5 0,#e6bf73 55%,#aa7536);mask-image:radial-gradient(circle at 77% 27%,transparent 0 45%,#000 46%);box-shadow:inset 0 0 5px #fff4bd}
+.moon-star{left:66%;top:14%;color:#f7dc96;font-size:30cqw;text-shadow:0 0 8px #e5b964;animation:fest-glow 2.6s ease-in-out infinite}
+.moon-star-small{left:7%;top:68%;color:#ffe8a8;font-size:20cqw;animation:fest-glow 2.9s ease-in-out infinite}
+.fest-ketupat{animation:fest-lantern-swing 3.9s ease-in-out infinite;transform-origin:50% 0;filter:drop-shadow(0 4px 7px #18392d60)}
+.ketupat-cord{left:49%;top:0;width:2%;height:24%;background:#dcbd70}
+.ketupat-weave{left:24%;top:25%;width:52%;aspect-ratio:1;transform:rotate(45deg);border-radius:6%;border:2px solid #bda35c;background:repeating-conic-gradient(from 90deg,#8d9f4b 0 25%,#c0d080 0 50%,#5c8c4f 0 75%,#b8bf6d 0) 0 0/36% 36%;box-shadow:inset 0 0 12px #365d38,0 0 0 1px #e8cc75}
+.ketupat-weave:after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(90deg,#eff0a23b 0 1px,transparent 2px 7px),repeating-linear-gradient(0deg,transparent 0 7px,#233b2b2c 8px 9px)}
+.ketupat-tail{left:47%;top:75%;width:9%;height:23%;background:linear-gradient(90deg,#608a56,#d0d38d);transform:rotate(24deg);transform-origin:top;clip-path:polygon(0 0,100% 0,70% 100%,0 82%);}
+.ketupat-tail:after{content:"";position:absolute;inset:0;background:#dae5a1}
+.fest-ketupat:after{content:"";position:absolute;left:46%;top:75%;width:9%;height:22%;background:linear-gradient(90deg,#96b768,#dee49a);transform:rotate(-28deg);transform-origin:top;clip-path:polygon(0 0,100% 0,100% 100%,0 80%)}
+/* Indonesia: red-white fabric segmented into small rippling cloth folds. */
+.fest-flag{filter:drop-shadow(0 4px 6px #30172555)}
+.flag-pole{left:12%;top:9%;height:87%;width:4%;border-radius:100px;background:linear-gradient(90deg,#977342,#fff0bb,#b89450)}
+.flag-pole:before{content:"";position:absolute;left:-45%;width:190%;aspect-ratio:1;top:-5%;border-radius:50%;background:#f2d595}
+.flag-cloth{left:15%;top:17%;width:81%;height:47%;display:flex!important;perspective:200px;border-radius:2%;filter:drop-shadow(0 5px 3px #26161b30)}
+.flag-cloth b{position:relative;flex:1;height:100%;background:linear-gradient(to bottom,#d40d24 0 50%,#fffdf7 50%);animation:fest-flag-wave 1.75s ease-in-out var(--wave-delay) infinite;transform-origin:left center;margin-right:-.35px}
+.flag-cloth b:first-child{animation:none!important}.flag-cloth b:last-child{border-radius:0 8% 10% 0}
+.fest-ribbon{animation:fest-ribbon 3.2s ease-in-out infinite}
+.fest-ribbon i{width:9%;height:34%;border-radius:50%;background:linear-gradient(180deg,#d22239 0 50%,#fffdf7 50%);transform:rotate(30deg);left:20%;top:14%}
+.fest-ribbon i:nth-child(2){left:42%;top:28%;transform:rotate(-48deg)}.fest-ribbon i:nth-child(3){left:67%;top:12%;transform:rotate(24deg)}.fest-ribbon i:nth-child(4){left:31%;top:59%;transform:rotate(-38deg)}.fest-ribbon i:nth-child(5){left:65%;top:60%;transform:rotate(55deg)}
+/* Classic: floating faceted glass with restrained metallic shine. */
+.fest-crystal{animation:fest-float 6s ease-in-out infinite;filter:drop-shadow(0 4px 12px #83bbd357)}
+.fest-crystal i{left:21%;top:20%;width:58%;aspect-ratio:1;transform:rotate(45deg);border:1px solid #e2ecfa99;border-radius:18%;background:linear-gradient(135deg,#d8f1ff80,#81b2d41c 45%,#7a75be55 70%,#e0ebff50);box-shadow:inset 0 0 12px #d6edff7a,0 0 12px #b0d5e42e}
+.fest-crystal i:nth-child(2){transform:rotate(45deg) scale(.72);background:transparent}.fest-crystal i:nth-child(3){left:68%;top:10%;width:24%;animation:fest-glow 3s infinite}
+:root[data-theme="light"] [data-scene="classic"] .scene-particle{color:#456884}
+/* Preview makes animation unmistakable: artwork gets its own unobstructed stage. */
+.background-preview:not([data-seasonal-theme="custom"]){padding-top:156px}
+.background-preview .season-effects{height:144px;bottom:auto}
+.background-preview .scene-rail,.seasonal-strip .scene-rail{top:4px;bottom:4px;width:50%;flex-direction:row;justify-content:space-around;gap:4px;left:0;right:auto}
+.background-preview .scene-rail-1,.seasonal-strip .scene-rail-1{left:auto;right:0}
+.background-preview .scene-ornament{max-width:100%;width:48%;max-height:132px}
+.background-preview .scene-ornament>span{width:100%;max-width:102px}
+.background-preview .scene-particle,.seasonal-strip .scene-particle{font-size:min(var(--size),16px)}
+.background-preview .scene-particle:nth-of-type(n+11),.seasonal-strip .scene-particle:nth-of-type(n+11){display:none}
+@media(max-width:1200px){#seasonal-background .scene-rail{display:none}#seasonal-background>.scene-particle{opacity:.3}#seasonal-strip:not([hidden]){display:block;position:relative;inset:auto;height:78px;max-width:650px;margin:0 auto;z-index:0}#seasonal-strip .scene-ornament{width:40%;max-width:74px;max-height:74px}#seasonal-strip .scene-ornament>span{width:100%;max-width:74px}}
+@media(max-width:760px){#seasonal-strip:not([hidden]){height:68px}#seasonal-strip .scene-ornament{max-width:63px;max-height:63px}}
 :root[data-scene-paused] .season-effects *{animation-play-state:paused!important}
-@media(prefers-reduced-motion:reduce){.season-effects *{animation:none!important}}
-@media(max-width:760px){.scene-feature{display:none}.season-particle:nth-child(n+10){display:none}}
+@media(prefers-reduced-motion:reduce){.season-effects *{animation:none!important}.firework-rays,.firework-sparks,.firework-center{opacity:1}.firework-rocket{opacity:0}}
 /* Preset gallery, native buttons, one non-global live preview. */
 .theme-library-layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:18px;align-items:start}
 .season-library-head,.season-preview-heading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:14px}
@@ -152,8 +216,6 @@
 .season-reset{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .season-reset .btn{font-size:11px;white-space:normal}
 .background-preview[data-seasonal-theme]:not([data-seasonal-theme="custom"]):not([data-seasonal-theme="classic"]){background:var(--fest-art);border-color:var(--glass-rim)}
-.background-preview .season-effects .scene-feature{width:90px;height:150px}
-.background-preview .season-effects .scene-particle{font-size:calc(var(--size)*.65)}
 .background-preview .background-preview-content{z-index:2}
 .theme-preview-button{margin:4px auto 0;justify-self:center;background:var(--primary);color:var(--primary-ink);font-size:12px;font-weight:700;border-radius:20px;padding:8px 18px;max-width:100%}
 @media(min-width:1101px){.theme-library-layout>.background-preview-card{position:sticky;top:105px}}
