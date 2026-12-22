@@ -73,6 +73,11 @@ test('six seasonal CSS palettes have contrast-safe text, decorative-only animati
  assert(css.includes('/assets/seasonal-premium.webp'));
  assert(css.includes('data-premium-art="ready"'));
  for(const key of ['premium-santa','premium-sway','premium-burst','premium-moon','premium-flag-ripple','premium-crystal'])assert(css.includes('@keyframes '+key));
+ for(const [art,animation] of Object.entries({santa:'premium-santa',tree:'premium-tree',lantern:'premium-sway',ketupat:'premium-sway',moon:'premium-moon',fireworks:'premium-burst',ribbon:'premium-ribbon',crystal:'premium-crystal'})){
+  const selector='.scene-ornament>span.premium-art-'+art+'{animation-name:'+animation;
+  assert(css.includes(selector),'specific premium animation: '+art);
+ }
+ assert(css.includes('.scene-ornament>span.premium-art-flag{background-image:none;animation:none'));
  const atlas=await readFile(new URL('../public/assets/seasonal-premium.webp',import.meta.url));
  assert.equal(atlas.subarray(0,4).toString(),'RIFF');
  assert.equal(atlas.subarray(8,12).toString(),'WEBP');

@@ -297,24 +297,24 @@
  0%,100%{transform:translate3d(0,4px,0) perspective(300px) rotateY(-11deg) rotate(-4deg);filter:drop-shadow(0 5px 9px #599bd74f)}
  50%{transform:translate3d(0,-6px,0) perspective(300px) rotateY(11deg) rotate(4deg);filter:drop-shadow(0 4px 12px #a2d5ff78)}
 }
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-santa{animation-name:premium-santa;animation-duration:5s}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-tree{animation-name:premium-tree;animation-duration:4.5s}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-lantern{animation-name:premium-sway;animation-duration:4s;transform-origin:50% 4%}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-ketupat{animation-name:premium-sway;animation-duration:5s;transform-origin:50% 3%}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-moon{animation-name:premium-moon;animation-duration:5.7s}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-fireworks{animation-name:premium-burst;animation-duration:4.8s;animation-timing-function:cubic-bezier(.12,.55,.26,1);filter:drop-shadow(0 0 10px #f8d28b5c)}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-santa{animation-name:premium-santa;animation-duration:5s}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-tree{animation-name:premium-tree;animation-duration:4.5s}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-lantern{animation-name:premium-sway;animation-duration:4s;transform-origin:50% 4%}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-ketupat{animation-name:premium-sway;animation-duration:5s;transform-origin:50% 3%}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-moon{animation-name:premium-moon;animation-duration:5.7s}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-fireworks{animation-name:premium-burst;animation-duration:4.8s;animation-timing-function:cubic-bezier(.12,.55,.26,1);filter:drop-shadow(0 0 10px #f8d28b5c)}
 :root[data-premium-art="ready"] .scene-ornament-fireworks::before{background:radial-gradient(#ffdc8360,transparent 69%)}
 :root[data-premium-art="ready"] .scene-ornament-fireworks>.fest-firework{display:block!important;position:absolute;inset:auto;width:94%;z-index:2;pointer-events:none}
 :root[data-premium-art="ready"] .fest-firework .firework-rays,:root[data-premium-art="ready"] .fest-firework .firework-sparks,:root[data-premium-art="ready"] .fest-firework .firework-center{opacity:0!important}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-flag{background-image:none;animation:none;filter:drop-shadow(0 5px 5px #642c3650)}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-flag{background-image:none;animation:none;filter:drop-shadow(0 5px 5px #642c3650)}
 .premium-flag-segment{
  position:absolute;inset:0;display:block;
  background-image:var(--premium-atlas);background-position:0% 100%;background-size:300% 300%;background-repeat:no-repeat;
  clip-path:inset(0 var(--clip-r) 0 var(--clip-l));
  animation:premium-flag-ripple 2.6s ease-in-out var(--wave-delay) infinite;
 }
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-ribbon{animation-name:premium-ribbon;animation-duration:4.8s}
-:root[data-premium-art="ready"] .scene-ornament>.premium-art-crystal{animation-name:premium-crystal;animation-duration:5.6s}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-ribbon{animation-name:premium-ribbon;animation-duration:4.8s}
+:root[data-premium-art="ready"] .scene-ornament>span.premium-art-crystal{animation-name:premium-crystal;animation-duration:5.6s}
 :root[data-premium-art="ready"] [data-scene="christmas"] .scene-particle{font-size:clamp(13px,var(--size),27px);color:#fff;text-shadow:0 0 7px #e7e4dd,0 1px 3px #546e73;animation-duration:var(--duration)}
 :root[data-premium-art="ready"] [data-scene="christmas"] .scene-kind-2{color:#ffe4a3;font-size:calc(var(--size)*.64)}
 :root[data-premium-art="ready"] [data-scene="new-year"] .scene-particle{color:#ffe3a3;text-shadow:0 0 8px #f7be4d}
