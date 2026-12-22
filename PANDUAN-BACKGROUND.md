@@ -20,8 +20,8 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
 
 ## Cara pakai
 - Pilih tema Natal, Tahun Baru, Imlek Chinese, Idul Fitri, 17 Agustus, atau Classic Glass.
-  Setiap preset memiliki palet warna gelap/terang dan ilustrasi CSS animasi asli:
-  Santa melambai, salju turun, kembang api mekar, lampion berayun, bulan sabit dan
+  Setiap preset memiliki palet warna gelap/terang dan ilustrasi 3D premium asli (satu aset WebP statis) dengan animasi CSS:
+  Santa bergerak lembut, salju turun, kembang api mekar, lampion berayun, bulan sabit dan
   ketupat, bendera berkibar, atau kristal kaca. Dekorasi berada di tepi dashboard
   pada desktop dan pada ruang khusus di layar sempit. Preview menunjukkan gerakan
   di ruang tersendiri di atas contoh panel agar tidak tertutup oleh panel.
@@ -46,7 +46,7 @@ Satu file aktif maksimal 5 MiB, bukan 5 MiB per staff. Gunakan gambar WebP/JPEG 
 2 MB atau MP4 pendek/terkompresi. GIF besar tidak direkomendasikan. Browser menggunakan
 URL media berdasarkan versi dan cache privat; pengunduhan ulang setiap browser/sesi
 masih mungkin. Pemutaran video tidak melakukan streaming database pada setiap loop.
-Preset bawaan tidak mengunduh atau menyimpan media baru. Animasi dihentikan pada tab
+Preset bawaan menggunakan satu atlas WebP kecil dari Cloudflare Pages (bukan Supabase), dengan ilustrasi CSS sebagai fallback. Tidak menyimpan media baru ke database. Animasi dihentikan pada tab
 tersembunyi atau bila reduced motion aktif. Perubahan setting hanya mengirim metadata. Metadata poll tidak menyertakan file.
 Penghapusan mengganti bytes dengan NULL, PostgreSQL dapat menggunakan kembali ruang
 lama melalui VACUUM (ukuran fisik database tidak selalu turun seketika).

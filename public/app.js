@@ -595,8 +595,8 @@ const themePresets=[
 const backgroundDefault={revision:0,mediaId:null,opacity:65,brightness:85,byteSize:0,preset:'classic'};
 const presetOf=meta=>themePresets.some(t=>t.id===meta?.preset)?meta.preset:meta?.mediaId?'custom':'classic';
 const presetInfo=id=>themePresets.find(t=>t.id===id)||themePresets[5];
-// Original CSS illustrations; no media downloads or animation timers.
-const sceneSymbols={christmas:['❄','✧','·'],'new-year':['✦','✧','·'],'lunar-new-year':['✦','✧','·'],eid:['✧','✦','·'],independence:['✦','✧','·'],classic:['◇','✧','·']};
+// Original illustration atlas, served as one small static asset; CSS fallback. No animation timers.
+const sceneSymbols={christmas:['❄','❅','✧'],'new-year':['✦','✧','·'],'lunar-new-year':['✦','✧','·'],eid:['✧','✦','·'],independence:['✦','✧','·'],classic:['◇','✧','·']};
 const sceneArt={
  santa:'<span class="fest-santa"><i class="santa-body"></i><i class="santa-arm"></i><i class="santa-head"><i class="santa-beard"></i><i class="santa-hat"></i><i class="santa-eyes"></i></i><i class="santa-belt"></i><i class="santa-boots"></i></span>',
  tree:'<span class="fest-tree"><i class="tree-star">✦</i><i class="tree-tier tree-1"></i><i class="tree-tier tree-2"></i><i class="tree-tier tree-3"></i><i class="tree-lights"></i><i class="tree-gift"></i></span>',
@@ -608,6 +608,22 @@ const sceneArt={
  ribbon:'<span class="fest-ribbon"><i></i><i></i><i></i><i></i><i></i></span>',
  crystal:'<span class="fest-crystal"><i></i><i></i><i></i></span>'
 };
+// A single same-origin WebP is cached by the browser. Original CSS drawings are
+// kept as a fallback until it has loaded and decoded. No database access.
+let premiumAtlasLoading=false;
+function preparePremiumAtlas(){
+ if(premiumAtlasLoading||typeof Image!=='function')return;
+ premiumAtlasLoading=true;
+ const art=new Image();
+ art.onload=()=>{document.documentElement.dataset.premiumArt='ready';};
+ art.onerror=()=>{premiumAtlasLoading=false;};
+ art.src='/assets/seasonal-premium.webp';
+}
+const premiumArt=(art)=>{
+ const segments=art==='flag'?Array.from({length:22},(_,i)=>'<i class="premium-flag-segment" style="--clip-l:'+(i*100/22).toFixed(3)+'%;--clip-r:'+((21-i)*100/22).toFixed(3)+'%;--wave-delay:-'+(i*.08).toFixed(2)+'s;--amplitude:'+(i<3?0:Math.min(3.3,(i-2)*.19)).toFixed(2)+'%"></i>').join(''):'';
+ return '<span class="premium-art premium-art-'+art+'" aria-hidden="true">'+segments+'</span>';
+};
+const premiumThumb={christmas:'santa','new-year':'fireworks','lunar-new-year':'lantern',eid:'moon',independence:'flag',classic:'crystal'};
 const scenePairs={christmas:[['santa','tree'],['tree','santa']], 'new-year':[['fireworks','fireworks'],['fireworks','fireworks']], 'lunar-new-year':[['lantern','lantern'],['lantern','lantern']],eid:[['moon','ketupat'],['ketupat','moon']],independence:[['flag','ribbon'],['ribbon','flag']],classic:[['crystal','crystal'],['crystal','crystal']]};
 // Rails keep the main animation in the side gutters. A separate shallow scene
 // is displayed on narrow screens and inside the preview, never above text.
@@ -620,7 +636,8 @@ function renderSeasonEffects(layer,preset,opacity=65,brightness=85){
  layer.dataset.scene=preset;
  const symbols=sceneSymbols[preset],pairs=scenePairs[preset];
  if(!symbols){layer.replaceChildren();return;}
- const rails=pairs.map((pair,index)=>'<div class="scene-rail scene-rail-'+index+'">'+pair.map((art,i)=>'<div class="scene-ornament scene-ornament-'+art+'" style="--motion-delay:-'+(index*2.1+i*1.4)+'s">'+sceneArt[art]+'</div>').join('')+'</div>').join('');
+ preparePremiumAtlas();
+ const rails=pairs.map((pair,index)=>'<div class="scene-rail scene-rail-'+index+'">'+pair.map((art,i)=>'<div class="scene-ornament scene-ornament-'+art+'" style="--motion-delay:-'+(index*2.1+i*1.4)+'s">'+sceneArt[art]+premiumArt(art)+'</div>').join('')+'</div>').join('');
  const points=[[3,8,25],[94,13,20],[6,40,18],[93,44,26],[5,71,23],[90,81,16],[21,5,21],[78,23,18],[16,91,22],[72,94,16],[37,3,15],[62,81,17],[11,18,28],[85,55,22],[4,88,18],[96,66,25],[19,35,16],[79,15,18]];
  layer.innerHTML=rails+points.map(([x,y,size],i)=>'<i class="scene-particle scene-kind-'+(i%3)+'" style="--x:'+x+'%;--y:'+y+'%;--size:'+size+'px;--delay:-'+(i*1.1)+'s;--duration:'+(5+i%5*1.35)+'s">'+symbols[i%3]+'</i>').join('');
 }
@@ -709,9 +726,9 @@ function renderBackgroundPreview(){
  for(const key of ['opacity','brightness']){const output=$('#background-'+key+'-value');if(output)output.textContent=bgDraft[key]+'%';}
 }
 function backgroundPage(){
- initBackgroundDraft();
+ initBackgroundDraft();preparePremiumAtlas();
  const selected=presetOf(bgDraft),active=presetOf(currentBackground());
- const tile=t=>'<button class="season-card" type="button" data-theme-pick="'+t.id+'" data-action="background-theme:'+t.id+'" aria-pressed="'+(selected===t.id)+'"><span class="season-thumbnail" data-seasonal-theme="'+t.id+'" aria-hidden="true"><span class="theme-art theme-art-'+t.id+'">'+t.symbol+'</span><i></i><i></i><i></i></span><span class="season-card-copy"><strong>'+t.name+'</strong><small>'+t.description+'</small></span><span class="season-selection">'+icon('check')+'</span></button>';
+ const tile=t=>'<button class="season-card" type="button" data-theme-pick="'+t.id+'" data-action="background-theme:'+t.id+'" aria-pressed="'+(selected===t.id)+'"><span class="season-thumbnail" data-seasonal-theme="'+t.id+'" aria-hidden="true"><span class="theme-art theme-art-'+t.id+'">'+t.symbol+'</span>'+(premiumThumb[t.id]?'<span class="premium-thumbnail-art premium-art-'+premiumThumb[t.id]+'"></span>':'')+'<i></i><i></i><i></i></span><span class="season-card-copy"><strong>'+t.name+'</strong><small>'+t.description+'</small></span><span class="season-selection">'+icon('check')+'</span></button>';
  return pageHead('Pengaturan Tema & Background','Tema global untuk seluruh staff. Pilih, lihat preview, lalu simpan.','<span class="pill gold">CS LINE &amp; KAPTEN KASIR</span>')+
  `<div class="theme-library-layout"><section class="card background-settings season-library"><div class="season-library-head"><div><h2>Pilih tema dashboard</h2><p class="muted">Tema siap pakai</p></div><span class="pill success">Aktif: <strong id="background-active-preset">${presetInfo(active).name}</strong></span></div>
  <div class="season-grid">${themePresets.slice(0,6).map(tile).join('')}</div><div class="season-custom-choice">${tile(themePresets[6])}</div>

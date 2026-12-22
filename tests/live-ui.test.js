@@ -281,6 +281,7 @@ test('seasonal gallery offers six shared themes plus custom media, and draft cha
  const ctx=await context();
  vm.runInContext("state=demoSeed();normalizeDemo();state.background={revision:3,preset:'custom',mediaId:'file',opacity:65,brightness:85,byteSize:500};page='background';document.querySelector=()=>null;",ctx);
  const html=vm.runInContext('backgroundPage()',ctx);
+ assert(html.includes('premium-thumbnail-art'));
  for(const id of ['christmas','new-year','lunar-new-year','eid','independence','classic','custom'])assert(html.includes('data-action="background-theme:'+id+'"'));
  await vm.runInContext("backgroundAction('background-theme','eid')",ctx);
  assert.equal(vm.runInContext('bgDraft.preset',ctx),'eid');
@@ -294,6 +295,8 @@ test('seasonal gallery offers six shared themes plus custom media, and draft cha
   vm.runInContext('renderSeasonEffects(exampleLayer,'+JSON.stringify(preset)+')',ctx);
   const art=vm.runInContext('exampleLayer.innerHTML',ctx);
   for(const cls of classes)assert(art.includes(cls),cls);
+  assert(art.includes('premium-art-'));
+  if(preset==='independence')assert(art.includes('premium-flag-segment'));
   assert(art.includes('scene-rail-0')&&art.includes('scene-rail-1'));
  }
  vm.runInContext("renderSeasonEffects(exampleLayer,'custom')",ctx);

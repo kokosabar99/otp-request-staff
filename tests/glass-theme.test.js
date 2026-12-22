@@ -70,5 +70,12 @@ test('six seasonal CSS palettes have contrast-safe text, decorative-only animati
  for(const key of ['fest-snowfall','fest-santa-wave','fest-lantern-swing','fest-firework','fest-rocket','fest-flag-wave','fest-float'])assert(css.includes('@keyframes '+key));
  assert(css.includes('.background-preview:not([data-seasonal-theme="custom"]){padding-top:156px}'));
  assert(css.includes('#seasonal-strip:not([hidden]){display:block;position:relative'));
+ assert(css.includes('/assets/seasonal-premium.webp'));
+ assert(css.includes('data-premium-art="ready"'));
+ for(const key of ['premium-santa','premium-sway','premium-burst','premium-moon','premium-flag-ripple','premium-crystal'])assert(css.includes('@keyframes '+key));
+ const atlas=await readFile(new URL('../public/assets/seasonal-premium.webp',import.meta.url));
+ assert.equal(atlas.subarray(0,4).toString(),'RIFF');
+ assert.equal(atlas.subarray(8,12).toString(),'WEBP');
+ assert(atlas.length<380*1024,'one optimized static atlas');
  assert(!css.includes('http://')&&!css.includes('https://'));
 });
