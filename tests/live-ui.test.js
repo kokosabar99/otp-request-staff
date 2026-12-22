@@ -100,8 +100,8 @@ test('staff SHIFT page shows morning and night assignments as read-only rows',as
  globalThis.mainNode={};document.querySelector=()=>mainNode;renderPage();`,ctx);
  const html=vm.runInContext('mainNode.innerHTML',ctx);
  assert.match(html,/Shift Pagi[\s\S]*Contoh Pagi[\s\S]*07:45:00 WIB[\s\S]*19:45:00 WIB[\s\S]*Shift Malam[\s\S]*Contoh Malam/);
- assert.match(html,/<td>PAGI<\/td>/);
- assert.match(html,/<td>MALAM<\/td>/);
+ assert.match(html,/<td data-label="Shift">PAGI<\/td>/);
+ assert.match(html,/<td data-label="Shift">MALAM<\/td>/);
  assert.match(html,/<th>Nama staff<\/th><th>Role<\/th><th>Shift<\/th><th>Jam masuk<\/th><th>Jam pulang<\/th>/);
  assert(!html.includes('edit-shift')&&!html.includes('add-shift'));
  for(const role of ['CS LC','KASIR']){
@@ -263,4 +263,16 @@ test('manager OTP shows a specific safe diagnostic instead of indefinite loading
  const html=vm.runInContext("managerOtp('a1')",ctx);
  assert(html.includes('Kunci enkripsi tidak cocok'));
  assert(!html.includes('Memuat kode terbaru'));
+});
+
+test('staff shift frames expose every field and action without sideways navigation prompts',async()=>{
+ const ctx=await context();vm.runInContext('state=demoSeed();normalizeDemo();',ctx);
+ for(const snippet of ['shiftTable(state.shifts[0])','staffRosterTable("Shift Pagi",state.staff.slice(),"sun")']){
+  const html=vm.runInContext(snippet,ctx);
+  assert(html.includes('fit-roster'));
+  assert(!html.includes('geser ke samping')&&!html.includes('geser untuk kolom'));
+  assert(html.includes('data-label="Role"')&&html.includes('data-label="Status"'));
+ }
+ const html=vm.runInContext('staffRosterTable("Shift Malam",state.staff.slice(),"moon")',ctx);
+ assert(html.includes('data-label="Username"')&&html.includes('data-label="Aksi"')&&html.includes('edit-staff:')&&html.includes('delete-staff:'));
 });

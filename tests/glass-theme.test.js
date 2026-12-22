@@ -20,7 +20,15 @@ for(const mode of ['light','dark'])test(mode+' glass palette keeps contrast abov
  const p=themeVars(await read('glass.css'),mode);
  const pairs=[['ink','surface'],['ink','surface2'],['muted','surface'],['muted','table-head'],['muted','table-stripe'],['muted','table-hover'],['gold','goldbg'],['green','greenbg'],['red','redbg'],['blue','bluebg'],['primary-ink','primary'],['active-ink','active-bg'],['disabled-ink','disabled-bg'],['ink','field'],['muted','field'],['muted','bg'],['gold','bg']];
  for(const [f,b] of pairs)assert(contrast(rgb(p[f]),rgb(p[b]))>=4.5,`${mode} ${f}/${b}`);
- const stops=mode==='light'?['#c0e8f7','#d5cdf6','#f9fbff','#c4dcf5','#d9f1ec','#dceafb','#e5edf9','#d6e5f4']:['#284e68','#413561','#203f59','#234a50','#111d31','#14243d','#182c44'];
+ const stops=mode==='light'?['#a3c2d2','#b5b3d1','#c9d5df','#a9bdd0','#afc8c7','#b5c5d2','#bdcbd6','#a9becd']:['#284e68','#413561','#203f59','#234a50','#111d31','#14243d','#182c44'];
  for(const base of stops)for(const surface of ['glass-top','glass-bottom','chrome'])for(const f of ['ink','muted','gold'])
   assert(contrast(rgb(p[f]),mixed(p[surface],base))>=4.5,`${mode} ${f}/${surface} on ${base}`);
+});
+
+test('light surfaces use subdued blue-gray colors and keep roster tables within the available width',async()=>{
+ const css=await read('glass.css'),p=themeVars(css,'light');
+ assert(luminance(rgb(p.surface))<0.78);
+ assert(luminance(rgb(p.bg))<0.62);
+ assert.match(css,/\.fit-roster table\{width:100%;min-width:0;max-width:100%;table-layout:fixed/);
+ assert.match(css,/\.fit-roster tbody tr\{display:grid/);
 });

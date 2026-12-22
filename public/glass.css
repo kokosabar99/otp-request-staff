@@ -3,46 +3,46 @@
    Opaque controls and solid text keep financial/OTP/staff information legible. */
 :root[data-theme="light"] {
  color-scheme:light;
- --bg:#dceafb;
- --surface:#f5faff;
- --surface2:#e4effa;
- --ink:#13263e;
- --muted:#394e65;
- --line:#bbcbd9;
- --gold:#684416;
- --gold2:#a47b3c;
- --goldbg:#f5ead3;
+ --bg:#b5c5d2;
+ --surface:#d4dfe7;
+ --surface2:#c7d4df;
+ --ink:#17293b;
+ --muted:#34485c;
+ --line:#9eafbe;
+ --gold:#604016;
+ --gold2:#97733e;
+ --goldbg:#e6dac3;
  --green:#12573e;
- --greenbg:#d9f2e5;
+ --greenbg:#c5e3d3;
  --red:#8e2937;
- --redbg:#fbe3e7;
+ --redbg:#efd2d6;
  --blue:#214e84;
- --bluebg:#dfeafb;
+ --bluebg:#c9dbed;
  --primary:#1c3e64;
  --primary-hover:#102c4e;
  --primary-ink:#fff;
- --glass-top:#ffffffbb;
- --glass-bottom:#eef7ffa6;
- --glass-edge:#ffffff;
- --glass-rim:#a7bcd4;
- --glass-highlight:#ffffffef;
- --chrome:#edf6ffca;
- --table-head:#dce9f7;
- --table-stripe:#eef3f9;
- --table-hover:#e2ebf6;
- --field:#fff;
- --field-rim:#91a5b8;
+ --glass-top:#e0e8efeb;
+ --glass-bottom:#c7d4e2ed;
+ --glass-edge:#e0e9ef;
+ --glass-rim:#94a8bc;
+ --glass-highlight:#eaf0f57d;
+ --chrome:#cbd9e5f0;
+ --table-head:#b9cbd9;
+ --table-stripe:#cbd9e4;
+ --table-hover:#bfcedd;
+ --field:#dce5ec;
+ --field-rim:#8195a9;
  --focus:#235a96;
- --disabled-bg:#e5eaf0;
- --disabled-ink:#536477;
- --active-bg:#d1e6fb;
+ --disabled-bg:#c9d2dc;
+ --disabled-ink:#47596d;
+ --active-bg:#b6cde1;
  --active-ink:#1b426c;
- --shadow:0 14px 32px #284b7823,0 3px 9px #284b7814, inset 0 1px 0 #ffffffce;
- --glass-background:radial-gradient(ellipse at 2% 4%,#c0e8f7 0%,transparent 47%),radial-gradient(ellipse at 96% 10%,#d5cdf6 0%,transparent 46%),radial-gradient(ellipse at 56% 40%,#f9fbff 0%,transparent 52%),radial-gradient(ellipse at 3% 88%,#c4dcf5 0%,transparent 50%),radial-gradient(ellipse at 99% 93%,#d9f1ec 0%,transparent 42%),linear-gradient(145deg,#dceafb 0%,#e5edf9 54%,#d6e5f4 100%);
- --liquid-shine:#ffffffd9;
- --liquid-sheen:#c8edff45;
- --liquid-rim:#ffffffac;
- --liquid-depth:#47699522;
+ --shadow:0 14px 32px #284b7823,0 3px 9px #284b7814, inset 0 1px 0 #e5edf480;
+ --glass-background:radial-gradient(ellipse at 2% 4%,#a3c2d2 0%,transparent 47%),radial-gradient(ellipse at 96% 10%,#b5b3d1 0%,transparent 46%),radial-gradient(ellipse at 56% 40%,#c9d5df 0%,transparent 52%),radial-gradient(ellipse at 3% 88%,#a9bdd0 0%,transparent 50%),radial-gradient(ellipse at 99% 93%,#afc8c7 0%,transparent 42%),linear-gradient(145deg,#b5c5d2 0%,#bdcbd6 54%,#a9becd 100%);
+ --liquid-shine:#e4ebf34d;
+ --liquid-sheen:#b3cedc30;
+ --liquid-rim:#dce5ed86;
+ --liquid-depth:#405b7729;
  --radius:22px;
 }
 :root[data-theme="dark"] {
@@ -460,7 +460,7 @@
 }
 
 /* Shared background media is opt-in; contrast remains independent from media. */
-:root[data-theme="light"] { --background-scrim:rgba(229,238,250,.64); }
+:root[data-theme="light"] { --background-scrim:rgba(91,113,137,.25); }
 :root[data-theme="dark"] { --background-scrim:rgba(13,25,43,.72); }
 .background-media-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate}
 #dashboard-background{position:fixed;z-index:0}
@@ -469,7 +469,7 @@
 .background-media-layer :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:var(--bg-media-opacity,.65);filter:brightness(var(--bg-media-brightness,.85));pointer-events:none}
 .background-media-layer::after{content:"";position:absolute;inset:0;background:var(--background-scrim);pointer-events:none}
 :root[data-custom-background][data-theme="light"]{
- --glass-top:#ffffffed;--glass-bottom:#f0f6fff2;--chrome:#edf6fff5;--liquid-shine:#ffffffde;
+ --glass-top:#d9e3edf5;--glass-bottom:#c2d0dff5;--chrome:#c7d5e2f5;--liquid-shine:#e4edf45c;--liquid-sheen:#b3cedc27;
 }
 :root[data-custom-background][data-theme="dark"]{
  --glass-top:#273b54f5;--glass-bottom:#1b2b43f5;--chrome:#192e46fa;--liquid-shine:#d9eeff15;--liquid-sheen:#88bde710;
@@ -565,3 +565,52 @@
 :root[data-theme] .app-chrome{backdrop-filter:blur(9px) saturate(115%);-webkit-backdrop-filter:blur(9px) saturate(115%)}
 :root[data-theme] .cleanup-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 :root[data-theme] .data-cleanup-controls .actions .btn{white-space:nowrap}
+
+/* Responsive staff frames: fit every column rather than concealing overflow.
+   Preserve names, roles, times and actions, with natural wrapping on narrow cards. */
+:root[data-theme] :is(.dashboard-shift-card,.staff-roster-card,.shift-roster-card) .fit-roster{
+ width:100%;min-width:0;max-width:100%;overflow:visible;max-height:none;
+}
+:root[data-theme] .fit-roster table{width:100%;min-width:0;max-width:100%;table-layout:fixed;white-space:normal}
+:root[data-theme] .fit-roster :is(th,td){
+ min-width:0;padding:8px 6px;white-space:normal;overflow-wrap:anywhere;vertical-align:middle;line-height:1.4;
+}
+:root[data-theme] .fit-roster td strong{white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+:root[data-theme] .fit-roster th{font-size:10px;letter-spacing:.01em}
+:root[data-theme] .fit-roster .staff-cell{min-width:0;display:block}
+:root[data-theme] .fit-roster .pill{max-width:100%;white-space:normal;overflow-wrap:normal;justify-content:center;text-align:center;padding:2px 5px;line-height:1.35}
+:root[data-theme] .fit-roster .time{font-size:11px;white-space:nowrap;font-variant-numeric:tabular-nums}
+:root[data-theme] .fit-roster .table-actions{justify-content:center;flex-wrap:wrap;gap:4px}
+:root[data-theme] .fit-roster .table-actions .icon-btn{width:27px;height:27px;padding:4px;flex-shrink:0}
+:root[data-theme] .shift-attendance-table th:nth-child(1){width:40%}
+:root[data-theme] .shift-attendance-table th:nth-child(2){width:25%}
+:root[data-theme] .shift-attendance-table th:nth-child(3){width:18%}
+:root[data-theme] .shift-attendance-table th:nth-child(4){width:17%}
+:root[data-theme] .staff-roster-table th:nth-child(1){width:32%}
+:root[data-theme] .staff-roster-table th:nth-child(2){width:18%}
+:root[data-theme] .staff-roster-table th:nth-child(3){width:20%}
+:root[data-theme] .staff-roster-table th:nth-child(4){width:13%}
+:root[data-theme] .staff-roster-table th:nth-child(5){width:17%}
+:root[data-theme] .shift-schedule-table th:nth-child(1){width:30%}
+:root[data-theme] .shift-schedule-table th:nth-child(2){width:20%}
+:root[data-theme] .shift-schedule-table th:nth-child(3){width:12%}
+:root[data-theme] .shift-schedule-table th:nth-child(4),:root[data-theme] .shift-schedule-table th:nth-child(5){width:19%}
+@media(min-width:1101px){
+ :root[data-theme] .dashboard-grid{grid-template-columns:minmax(0,1fr) minmax(180px,.55fr) minmax(0,1fr)}
+}
+@media(min-width:901px) and (max-width:1100px){
+ :root[data-theme] .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+ :root[data-theme] .dashboard-grid>.stack{grid-column:1/-1;grid-row:2;grid-template-columns:1fr}
+}
+@media(max-width:520px){
+ /* On phones present each record as a labeled grid, with no clipped fields. */
+ :root[data-theme] .fit-roster table,:root[data-theme] .fit-roster tbody{display:block;width:100%}
+ :root[data-theme] .fit-roster thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ :root[data-theme] .fit-roster tbody tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:9px 12px;gap:5px 10px;border-bottom:1px solid var(--line)}
+ :root[data-theme] .fit-roster tbody tr:last-child{border-bottom:0}
+ :root[data-theme] .fit-roster tbody td{display:block;width:auto;padding:2px 0;border:0;text-align:left;min-width:0}
+ :root[data-theme] .fit-roster tbody td:first-child{grid-column:1/-1;padding-bottom:4px}
+ :root[data-theme] .fit-roster td[data-label]::before{content:attr(data-label);display:block;font-size:10px;color:var(--muted);font-weight:650;margin-bottom:2px}
+ :root[data-theme] .fit-roster .table-actions{justify-content:flex-start}
+ :root[data-theme] .fit-roster .table-actions .icon-btn{width:34px;height:34px}
+}
