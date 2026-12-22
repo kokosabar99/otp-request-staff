@@ -51,3 +51,21 @@ test('desktop queue stays centered between the shift panels and small screens sh
  assert.match(small,/\.dashboard-grid>\.stack\{grid-column:1\/-1;grid-row:1/);
  assert.match(small,/\.dashboard-grid>\.stack\{grid-column:1;grid-row:1/);
 });
+
+test('six seasonal CSS palettes have contrast-safe text, decorative-only animation and reduced-motion support',async()=>{
+ const css=await read('seasonal-themes.css'),html=await read('index.html');
+ assert(html.indexOf('/seasonal-themes.css')>html.indexOf('/glass.css'));
+ const compiled=await transform(css,{loader:'css',minify:true});assert.equal(compiled.warnings.length,0);
+ for(const id of ['christmas','new-year','lunar-new-year','eid','independence','classic','custom'])assert(css.includes('[data-seasonal-theme="'+id+'"]'));
+ for(const id of ['christmas','new-year','lunar-new-year','eid','independence']){
+  const block=css.match(new RegExp('\\[data-seasonal-theme="'+id+'"\\]\\{([^}]+)\\}'))[1];
+  const vars=Object.fromEntries([...block.matchAll(/--fest-([\w-]+):\s*(#[0-9a-f]{6});/gi)].map(m=>[m[1],m[2]]));
+  for(const fg of ['#f6f4ef','#e2dfdc',vars.accent])for(const bg of [vars['dark-panel'],vars['dark-mid']])assert(contrast(rgb(fg),rgb(bg))>=4.5,id+' dark');
+  for(const fg of [vars['light-ink'],vars['light-accent']])for(const bg of [vars['light-panel'],vars['light-mid']])assert(contrast(rgb(fg),rgb(bg))>=4.5,id+' light');
+  assert(contrast(rgb('#fff'),rgb(vars['light-primary']))>=4.5,id+' button');
+ }
+ assert.match(css,/\.season-effects\{[^}]*pointer-events:none;z-index:0/);
+ assert.match(css,/prefers-reduced-motion:reduce\)\{\.season-effects \*\{animation:none!important/);
+ assert.match(css,/#app\{position:relative;z-index:1\}/);
+ assert(!css.includes('http://')&&!css.includes('https://'));
+});

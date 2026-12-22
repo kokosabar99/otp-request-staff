@@ -848,7 +848,7 @@ test('shared background only managers can change; authenticated staff see metada
  await assert.rejects(upload(png,manager,'image/png','https://dashboard.test',{'Content-Length':String(5*1024*1024+1)}),e=>e.status===413);
  await assert.rejects(upload(Buffer.alloc(5*1024*1024+1)),e=>e.status===413);
  const meta=(await(await upload()).json()).background;
- assert.equal(meta.byteSize,png.length);assert.equal(meta.opacity,60);assert.equal(meta.mimeType,'image/png');assert(meta.mediaId);
+ assert.equal(meta.preset,'custom');assert.equal(meta.byteSize,png.length);assert.equal(meta.opacity,60);assert.equal(meta.mimeType,'image/png');assert(meta.mediaId);
  const staffMeta=(await(await call('/background','GET',undefined,cashier)).json()).background;
  assert.deepEqual(staffMeta,meta);
  const state=await(await call('/state','GET',undefined,cashier)).json();assert.deepEqual(state.background,meta);assert(!JSON.stringify(state).includes('media_data'));
@@ -868,12 +868,33 @@ test('shared background only managers can change; authenticated staff see metada
  assert.equal(adjusted.mediaId,meta.mediaId);assert(adjusted.revision>meta.revision);assert.equal(adjusted.opacity,12);
  const changed=await(await call('/requests/sync?version='+sync.version,'GET',undefined,cashier)).json();assert.deepEqual(changed.background,adjusted);
  assert.deepEqual(Buffer.from(await (await media()).arrayBuffer()),png);
+ // Preset selection is global, role-validated, preserves the uploaded file, and
+ // changes the versioned request-sync metadata without transferring media.
+ const caption=await login('owner','owner-test-password');
+ const lc=await login('managed-lc','updated-self-service-password');
+ const select=(preset,cookie=manager)=>call('/background','PUT',{preset,opacity:65,brightness:85},cookie);
+ await assert.rejects(select('christmas',cashier),e=>e.status===403);
+ await assert.rejects(select('christmas',lc),e=>e.status===403);
+ await assert.rejects(select('unknown-theme'),e=>e.status===400);
+ let lastVersion=changed.version;
+ for(const preset of ['christmas','new-year','lunar-new-year','eid','independence','classic','custom']){
+  const chosen=(await(await select(preset,preset==='eid'?caption:manager)).json()).background;
+  assert.equal(chosen.preset,preset);assert.equal(chosen.mediaId,meta.mediaId);
+  assert.deepEqual((await(await call('/background','GET',undefined,cashier)).json()).background,chosen);
+  const update=await(await call('/requests/sync?version='+lastVersion,'GET',undefined,lc)).json();
+  assert.equal(update.background.preset,preset);assert.notEqual(update.version,lastVersion);lastVersion=update.version;
+  assert.deepEqual((await(await call('/state','GET',undefined,cashier)).json()).background,chosen);
+ }
+ assert.deepEqual(Buffer.from(await(await media()).arrayBuffer()),png);
+ const festival=(await(await select('christmas')).json()).background;
+ assert.equal((await(await call('/background','PUT',{opacity:70,brightness:75},manager)).json()).background.preset,'christmas');
+ assert.equal(festival.mediaId,meta.mediaId);
  // Replacement changes the media version without keeping old files.
  const replaced=(await(await upload()).json()).background;assert.notEqual(replaced.mediaId,meta.mediaId);
  assert.equal((await db.query('SELECT count(*)::integer AS n FROM dashboard_background')).rows[0].n,1);
  await assert.rejects(media(),e=>e.status===404);
  await assert.rejects(call('/background','DELETE',{},cashier),e=>e.status===403);
- const reset=(await(await call('/background','DELETE',{},manager)).json()).background;assert.equal(reset.mediaId,null);assert.equal(reset.byteSize,0);assert(reset.revision>replaced.revision);
+ const reset=(await(await call('/background','DELETE',{},manager)).json()).background;assert.equal(reset.preset,'classic');assert.equal(reset.mediaId,null);assert.equal(reset.byteSize,0);assert(reset.revision>replaced.revision);
  assert.equal((await db.query('SELECT media_data FROM dashboard_background')).rows[0].media_data,null);
 });
 

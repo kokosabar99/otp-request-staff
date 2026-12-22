@@ -1,7 +1,8 @@
 import {Buffer} from 'node:buffer';
 const MAX=5*1024*1024;
-const defaults={revision:0,mediaId:null,mimeType:null,fileName:null,byteSize:0,opacity:65,brightness:85};
-const columns='revision,media_id AS "mediaId",mime_type AS "mimeType",file_name AS "fileName",byte_size AS "byteSize",opacity,brightness';
+const presets=new Set(['classic','christmas','new-year','lunar-new-year','eid','independence','custom']);
+const defaults={revision:0,mediaId:null,mimeType:null,fileName:null,byteSize:0,opacity:65,brightness:85,preset:'classic'};
+const columns=`revision,media_id AS "mediaId",mime_type AS "mimeType",file_name AS "fileName",byte_size AS "byteSize",opacity,brightness,COALESCE(theme_preset,CASE WHEN media_id IS NULL THEN 'classic' ELSE 'custom' END) AS preset`;
 export const backgroundMetaSQL=`(SELECT to_jsonb(bg) FROM (SELECT ${columns} FROM dashboard_background WHERE singleton) bg)`;
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const json=background=>Response.json({background:background||defaults},{headers:{'Cache-Control':'no-store'}});
@@ -48,16 +49,19 @@ export async function handleBackground(request,sql,user,admin,b){
   admin();
   const [opacity,brightness]=settings(Number(request.headers.get('X-Background-Opacity')??65),Number(request.headers.get('X-Background-Brightness')??85));
   const {mime,name,bytes,total}=await readFile(request);
-  const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,media_id,mime_type,file_name,byte_size,media_data,opacity,brightness)
-    VALUES(true,$1,$2,$3,$4,$5,$6,$7) ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,media_id=EXCLUDED.media_id,mime_type=EXCLUDED.mime_type,file_name=EXCLUDED.file_name,byte_size=EXCLUDED.byte_size,media_data=EXCLUDED.media_data,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness RETURNING ${columns}`,[crypto.randomUUID(),mime,name,total,bytes,opacity,brightness]),audit('background.upload')]);
+  const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,media_id,mime_type,file_name,byte_size,media_data,opacity,brightness,theme_preset)
+    VALUES(true,$1,$2,$3,$4,$5,$6,$7,'custom') ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,media_id=EXCLUDED.media_id,mime_type=EXCLUDED.mime_type,file_name=EXCLUDED.file_name,byte_size=EXCLUDED.byte_size,media_data=EXCLUDED.media_data,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset='custom' RETURNING ${columns}`,[crypto.randomUUID(),mime,name,total,bytes,opacity,brightness]),audit('background.upload')]);
   return json(result[0]);
  }
  if(p==='/api/background'&&(m==='PUT'||m==='DELETE')){
   admin();
   const [opacity,brightness]=m==='DELETE'?[65,85]:settings(b.opacity,b.brightness);
+  const preset=m==='DELETE'?'classic':b.preset??null;
+  if(preset!==null&&!presets.has(preset))fail('Tema background tidak valid.');
+  if(preset==='custom'&&!(await read()).mediaId)fail('Pilih file background kustom terlebih dahulu.');
   const clear=m==='DELETE'?',media_id=NULL,mime_type=NULL,file_name=NULL,byte_size=0,media_data=NULL':'';
-  const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,opacity,brightness) VALUES(true,$1,$2)
-   ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness${clear} RETURNING ${columns}`,[opacity,brightness]),audit(m==='DELETE'?'background.reset':'background.settings')]);
+  const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,opacity,brightness,theme_preset) VALUES(true,$1,$2,$3)
+   ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset=COALESCE(EXCLUDED.theme_preset,dashboard_background.theme_preset)${clear} RETURNING ${columns}`,[opacity,brightness,preset]),audit(m==='DELETE'?'background.reset':'background.settings')]);
   return json(result[0]);
  }
  const id=/^\/api\/background\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(p)?.[1];

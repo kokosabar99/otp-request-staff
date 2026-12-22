@@ -235,7 +235,7 @@ test('background menu ignores visibility overrides for ordinary staff and retain
  const html=vm.runInContext('backgroundPage()',ctx);
  assert.match(html,/image\/jpeg,image\/png,image\/gif,image\/webp,video\/mp4,video\/webm/);
  assert.match(html,/background-opacity/);assert.match(html,/background-brightness/);assert.match(html,/Simpan untuk semua staff/);
- vm.runInContext("applyGlobalBackground=()=>{};acceptBackground({revision:4,mediaId:'version-4',opacity:40,brightness:70}); acceptBackground({revision:3,mediaId:'old',opacity:15,brightness:35});",ctx);
+ vm.runInContext("document.querySelector=()=>null;applyGlobalBackground=()=>{};acceptBackground({revision:4,mediaId:'version-4',opacity:40,brightness:70}); acceptBackground({revision:3,mediaId:'old',opacity:15,brightness:35});",ctx);
  assert.equal(vm.runInContext('state.background.revision',ctx),4);
  vm.runInContext("state.user=state.staff.find(s=>s.role==='KASIR');state.menuVisibility={'KASIR:background':true};",ctx);
  assert(!vm.runInContext("allowedNav(['background'])",ctx));
@@ -275,4 +275,21 @@ test('staff shift frames expose every field and action without sideways navigati
  }
  const html=vm.runInContext('staffRosterTable("Shift Malam",state.staff.slice(),"moon")',ctx);
  assert(html.includes('data-label="Username"')&&html.includes('data-label="Aksi"')&&html.includes('edit-staff:')&&html.includes('delete-staff:'));
+});
+
+test('seasonal gallery offers six shared themes plus custom media, and draft changes do not publish',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();state.background={revision:3,preset:'custom',mediaId:'file',opacity:65,brightness:85,byteSize:500};page='background';document.querySelector=()=>null;",ctx);
+ const html=vm.runInContext('backgroundPage()',ctx);
+ for(const id of ['christmas','new-year','lunar-new-year','eid','independence','classic','custom'])assert(html.includes('data-action="background-theme:'+id+'"'));
+ await vm.runInContext("backgroundAction('background-theme','eid')",ctx);
+ assert.equal(vm.runInContext('bgDraft.preset',ctx),'eid');
+ assert.equal(vm.runInContext('state.background.preset',ctx),'custom');
+ assert.equal(vm.runInContext('bgDraft.mediaId',ctx),'file');
+ assert.equal(vm.runInContext("presetOf({mediaId:'legacy'})",ctx),'custom');
+ assert.equal(vm.runInContext("presetOf({})",ctx),'classic');
+ vm.runInContext("const exampleLayer={style:{setProperty(){}},dataset:{},replaceChildren(){this.innerHTML=''}};renderSeasonEffects(exampleLayer,'christmas');",ctx);
+ assert.equal(vm.runInContext("exampleLayer.innerHTML.match(/scene-particle/g).length",ctx),12);
+ vm.runInContext("renderSeasonEffects(exampleLayer,'custom')",ctx);
+ assert.equal(vm.runInContext('exampleLayer.hidden',ctx),true);
 });
