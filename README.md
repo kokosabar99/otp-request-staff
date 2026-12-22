@@ -21,7 +21,7 @@ Output: `pages-dist`. `_worker.js` menangani `/api/*`; Pages melayani aset front
 
 ## Cloudflare Pages
 
-Hubungkan repository ini dengan proyek Pages bernama `otpstaff`.
+Hubungkan repository ini dengan proyek Pages bernama `otp-request-staff`.
 
 - Production branch: `main`
 - Framework preset: None
@@ -46,7 +46,7 @@ Alternatif deployment langsung setelah login Wrangler:
 npm run deploy
 ```
 
-Jangan commit password, token, QR autentikator, backup database, atau file `.dev.vars`.
+Jangan commit password, token, QR autentikator, backup database, atau file `.dev.vars`. Semua koneksi database harus diberikan melalui secret Cloudflare atau environment variable lokal. Skrip migrasi lama menggunakan `NEON_URL` dan `SUPABASE_URL`; jangan jalankan ulang pada database produksi yang sudah dimigrasikan.
 
 ## Fitur
 

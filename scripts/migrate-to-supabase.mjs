@@ -4,8 +4,12 @@
  */
 
 // ── Konfigurasi ────────────────────────────────────────────────────────────
-const NEON_URL = 'postgresql://neondb_owner:npg_FAdVsM2mjne1@ep-frosty-term-b3rhwl2f-pooler.c-4.ap-southeast-1.aws.neon.tech/neondb?sslmode=require&channel_binding=require';
-const SUPA_URL = 'postgresql://postgres:MHzGqygrMewM36@db.ujrzatcnewloysaupjbw.supabase.co:5432/postgres';
+const NEON_URL = process.env.NEON_URL;
+const SUPA_URL = process.env.SUPABASE_URL;
+if (!NEON_URL || !SUPA_URL) {
+  console.error('Set NEON_URL dan SUPABASE_URL secara lokal; jangan simpan credential dalam source code.');
+  process.exit(1);
+}
 const SCHEMA   = 'otp_dashboard';
 
 // Urutan insert sesuai foreign key dependency
@@ -52,8 +56,9 @@ function buildInsert(schema, table, rows) {
 
 // ── Koneksi Neon pakai @neondatabase/serverless ────────────────────────────
 async function makeNeonDb(connectionString) {
-  const { Pool } = await import('@neondatabase/serverless');
-  const pool = new Pool({ connectionString });
+  const pg = await import('pg');
+  const Pool = pg.default?.Pool || pg.Pool;
+  const pool = new Pool({ connectionString, ssl: { rejectUnauthorized: true } });
   return {
     query: async (sql, params = []) => {
       const result = await pool.query(sql, params);
@@ -69,7 +74,7 @@ async function makeSupaDb(connectionString) {
   const Pool = pg.default?.Pool || pg.Pool;
   const pool = new Pool({
     connectionString,
-    ssl: { rejectUnauthorized: false },
+    ssl: { rejectUnauthorized: true },
   });
   return {
     query: async (sql, params = []) => {
@@ -301,7 +306,7 @@ async function main() {
   log('='.repeat(60));
   log('\n📋 LANGKAH SELANJUTNYA:');
   log('\n  1. Buat file .env di root project:');
-  log('     DATABASE_URL=postgresql://postgres:MHzGqygrMewM36@db.ujrzatcnewloysaupjbw.supabase.co:5432/postgres');
+  log('     DATABASE_URL=<secret Supabase dari environment>');
   log('     DB_SCHEMA=otp_dashboard');
   log('     OTP_ENCRYPTION_KEY=<SAMA PERSIS dengan key di Neon lama>');
   log('     SETUP_TOKEN=<token lama>\n');
@@ -311,7 +316,7 @@ async function main() {
 }
 
 main().catch(e => {
-  fail('Fatal: ' + e.message);
-  console.error(e);
+  fail('Migrasi gagal. Periksa konfigurasi dan koneksi database.');
+  // Do not print full connection errors; they may contain credentials.
   process.exit(1);
 });
