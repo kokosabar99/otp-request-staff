@@ -14,18 +14,27 @@ export function createPostgres(connectionString,{ca}={}){
  const sql=postgresjs(connectionString,{
   ssl:sslOpts,
   max:1,
+  // Supavisor transaction mode does not support prepared statements.
+  prepare:false,
   connect_timeout:10,
   idle_timeout:0,
   // Jangan parse DATE -- pertahankan YYYY-MM-DD untuk WIB
   types:{date:{to:1082,from:[1082],serialize:v=>v,parse:v=>v}},
  });
  const owner=Symbol('postgres-query');
- const execute=async(q,params=[])=>{
+ // Keep requests sequential so postgres.js never pipelines across pooled transactions.
+ let queue=Promise.resolve();
+ const enqueue=operation=>{
+  const result=queue.then(operation);
+  queue=result.catch(()=>{});
+  return result;
+ };
+ const execute=(q,params=[])=>enqueue(async()=>{
   // postgres.js menggunakan tagged template literals tapi kita butuh $1,$2 style
   // Gunakan unsafe() untuk raw query dengan parameters
   const result=await sql.unsafe(q,params);
   return result;
- };
+ });
  const query=(q,params=[])=>{
   let promise;
   return {
@@ -36,7 +45,6 @@ export function createPostgres(connectionString,{ca}={}){
  const transaction=async(queries,options={})=>{
   if(!Array.isArray(queries)||queries.some(q=>!q?.[owner]))
    throw new TypeError('Transaction requires queries from the same database client');
-  const levels={'Read Committed':'READ COMMITTED','Repeatable Read':'REPEATABLE READ','Serializable':'SERIALIZABLE','Read Uncommitted':'READ UNCOMMITTED'};
   const beginOpts=[];
   if(options.isolationLevel){
    const levels2={'Read Committed':'READ COMMITTED','Repeatable Read':'REPEATABLE READ','Serializable':'SERIALIZABLE','Read Uncommitted':'READ UNCOMMITTED'};
@@ -45,18 +53,18 @@ export function createPostgres(connectionString,{ca}={}){
   }
   if(options.readOnly!==undefined)beginOpts.push(options.readOnly?'READ ONLY':'READ WRITE');
   if(options.deferrable!==undefined)beginOpts.push(options.deferrable?'DEFERRABLE':'NOT DEFERRABLE');
-  const beginSQL=beginOpts.length?`BEGIN ${beginOpts.join(', ')}`:'BEGIN';
-  const results=await sql.begin(async tx=>{
+  const run=async tx=>{
    const txResults=[];
    for(const {q,params} of queries){
     const r=await tx.unsafe(q,params);
     txResults.push(r);
    }
    return txResults;
-  });
-  return results;
+  };
+  return enqueue(()=>beginOpts.length?sql.begin(beginOpts.join(', '),run):sql.begin(run));
  };
  return {query,transaction,async close(){
+  await queue;
   await sql.end({timeout:1});
  }};
 }

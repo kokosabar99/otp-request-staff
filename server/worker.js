@@ -605,8 +605,9 @@ export default {async fetch(request,env){
   return await api(request,env,schemaClient(database,env.DB_SCHEMA||'otp_dashboard'));
  }catch(e){
   const status=e.status||(e.code==='40001'?409:e.code==='23505'?409:e.code==='23503'?400:500);
-  if(status===500)console.error(JSON.stringify({message:'api_error',path:p,code:e.code||'internal'}));
-  return json({error:e.status?e.message:e.code==='40001'?'Jadwal sedang diubah oleh pengguna lain. Muat ulang dan coba lagi.':e.code==='23505'?'Data sudah digunakan.':e.code==='23503'?'Data masih digunakan atau referensi tidak tersedia.':'Server mengalami kendala. Periksa konfigurasi database dan log.'},status);
+  const errorCode=typeof e.code==='string'&&/^[A-Z0-9_]{2,40}$/.test(e.code)?e.code:e instanceof TypeError?'TYPE_ERROR':'INTERNAL';
+  if(status===500)console.error(JSON.stringify({message:'api_error',path:p,code:errorCode}));
+  return json({error:e.status?e.message:e.code==='40001'?'Jadwal sedang diubah oleh pengguna lain. Muat ulang dan coba lagi.':e.code==='23505'?'Data sudah digunakan.':e.code==='23503'?'Data masih digunakan atau referensi tidak tersedia.':'Server mengalami kendala. Periksa konfigurasi database dan log. (Kode: '+errorCode+')'},status);
  }finally{
   if(database)try{await database.close();}catch{console.error('database_close_error');}
  }
