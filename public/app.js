@@ -31,7 +31,27 @@ let refreshVersion=0,requestSyncVersion='',lastFullAttempt=0,lastRequestAttempt=
 let demo=false,configured=false,state=null,page='dashboard',search='',recap=[],from=today(),to=today(),authMode='login',lastFocus=null,leaveView='current';
 const desktopNotifications=createRequestNotifier({storage:globalThis.localStorage,onClick:()=>{window.focus();if(state&&isAdmin())go('dashboard');}});
 const navs=[['dashboard','DASHBOARD','grid'],['otp','KELOLA OTP','key'],['shift','SHIFT','calendar'],['whitelist','WHITELIST','list'],['staff','STAFF','users'],['recap','REKAP','list'],['attendance','ABSENSI','clock'],['request','REQUEST OTP','key'],['live-chat','LIVE CHAT','chat'],['pk','KUMPULAN PK','list'],['data-management','KELOLA DATA','trash'],['background','BACKGROUND','sliders']];
-let toastTimer;function toast(t){$('#toast').textContent=t;$('#toast').classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('show'),3500);}
+const TOAST_DURATION=4000;
+let toastTimer,toastDeadline=0;
+function expireToast(){
+ if(!toastDeadline)return;
+ clearTimeout(toastTimer);
+ const remaining=toastDeadline-Date.now();
+ if(remaining>0){toastTimer=setTimeout(expireToast,remaining);return;}
+ toastTimer=undefined;toastDeadline=0;
+ const node=$('#toast');
+ if(node){node.classList.remove('show');node.textContent='';}
+}
+function toast(t){
+ const node=$('#toast');if(!node)return;
+ node.textContent=t;node.classList.add('show');
+ toastDeadline=Date.now()+TOAST_DURATION;
+ expireToast();
+}
+// Catch up when mobile browsers resume a suspended tab or restore a page.
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)expireToast();});
+window.addEventListener('focus',expireToast);
+window.addEventListener('pageshow',expireToast);
 const isManagerRole=role=>['KAPTEN KASIR','CS LINE'].includes(role);
 const isAdmin=()=>isManagerRole(state?.user.role);
 const staffName=id=>state.staff.find(s=>s.id===id)?.name||(state.archivedStaff||[]).find(s=>s.id===id)?.name||'Staff';

@@ -93,3 +93,11 @@ test('six seasonal CSS palettes have contrast-safe text, decorative-only animati
  assert(atlas.length<380*1024,'one optimized static atlas');
  assert(!css.includes('http://')&&!css.includes('https://'));
 });
+
+test('hidden toast is truly invisible rather than translated into the mobile navigation',async()=>{
+ const css=await read('style.css'),mobile=await read('mobile.css');
+ const idle=css.match(/#toast\{([^}]+)\}/)[1],visible=css.match(/#toast\.show\{([^}]+)\}/)[1];
+ assert.match(idle,/visibility:hidden/);assert.match(idle,/opacity:0/);assert.match(idle,/pointer-events:none/);
+ assert.match(visible,/visibility:visible/);assert.match(visible,/opacity:1/);
+ assert.match(mobile,/#toast\{[^}]*bottom:calc\(90px \+ env\(safe-area-inset-bottom,0px\)\)/);
+});

@@ -366,3 +366,36 @@ test('dashboard welcome shows the full staff name and WIB clock only inside its 
  vm.runInContext("state.user.name='A & B';",ctx);
  assert.match(vm.runInContext('workspaceGreeting()',ctx),/A &amp; B/);
 });
+
+test('toast expires after four seconds, restarts for a new notification and clears on resume',async()=>{
+ let now=Date.parse('2026-12-23T04:53:00+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`
+  globalThis.node={textContent:'',classList:new Set()};
+  node.classList.remove=node.classList.delete.bind(node.classList);
+  document.querySelector=s=>s==='#toast'?node:null;
+  globalThis.timers=new Map();globalThis.nextTimer=0;
+  globalThis.setTimeout=(fn,ms)=>{const id=++nextTimer;timers.set(id,{fn,ms});return id;};
+  globalThis.clearTimeout=id=>timers.delete(id);
+  toast('Perubahan berhasil disimpan.');
+ `,ctx);
+ assert.equal(vm.runInContext('node.classList.has("show")',ctx),true);
+ assert.equal(vm.runInContext('timers.get(toastTimer).ms',ctx),4000);
+ now+=3999;vm.runInContext('expireToast()',ctx);
+ assert.equal(vm.runInContext('node.classList.has("show")',ctx),true);
+ assert.equal(vm.runInContext('timers.get(toastTimer).ms',ctx),1);
+ now++;vm.runInContext('timers.get(toastTimer).fn()',ctx);
+ assert.equal(vm.runInContext('node.classList.has("show")',ctx),false);
+ assert.equal(vm.runInContext('node.textContent',ctx),'');
+ assert.equal(vm.runInContext('timers.size',ctx),0);
+ vm.runInContext('toast("Pesan pertama");globalThis.oldCallback=timers.get(toastTimer).fn;',ctx);
+ now+=3000;vm.runInContext('toast("Pesan terbaru")',ctx);
+ now+=1000;vm.runInContext('oldCallback()',ctx);
+ assert.equal(vm.runInContext('node.textContent',ctx),'Pesan terbaru');
+ assert.equal(vm.runInContext('timers.get(toastTimer).ms',ctx),3000);
+ now+=60000;vm.runInContext('expireToast()',ctx);
+ assert.equal(vm.runInContext('node.classList.has("show")',ctx),false);
+ assert.equal(vm.runInContext('node.textContent',ctx),'');
+ assert.equal(vm.runInContext('timers.size',ctx),0);
+});
