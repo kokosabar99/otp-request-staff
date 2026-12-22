@@ -1,5 +1,5 @@
 // Never cache API responses, account data, QR exports, OTPs, or authenticated pages.
-const CACHE='otp-request-offline-v1';
+const CACHE='otp-request-offline-v2';
 const ASSETS=['/offline.html','/otp-request-logo.svg','/icons/icon-192.png','/icons/icon-512.png','/icons/icon-maskable-512.png','/icons/apple-touch-icon.png'];
 self.addEventListener('install',event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting()));});
 self.addEventListener('activate',event=>{event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key.startsWith('otp-request-offline-')&&key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim()));});

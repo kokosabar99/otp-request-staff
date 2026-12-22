@@ -64,4 +64,4 @@ CS Line, Kapten Kasir, dan CS LC dapat mengelola catatan bersama. Daftar menampi
 Baca [PANDUAN-KELOLA-DATA.md](PANDUAN-KELOLA-DATA.md) untuk migrasi tambahan, aturan penghapusan permanen, dan sinkronisasi Whitelist/Daftar Staff.
 
 ### Liquid Glass
-Tema glassmorphism terang dan gelap dengan prioritas kontras dan keterbacaan. Lihat [PANDUAN-TEMA-GLASS.md](PANDUAN-TEMA-GLASS.md).
+Tema glassmorphism gelap dengan prioritas kontras dan keterbacaan. Lihat [PANDUAN-TEMA-GLASS.md](PANDUAN-TEMA-GLASS.md).

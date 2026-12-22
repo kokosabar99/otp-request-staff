@@ -1,50 +1,6 @@
 /* Liquid Glass — clear, fluid glass with contrast-first content.
    Glass is applied to surfaces, never to text or its containing element opacity.
    Opaque controls and solid text keep financial/OTP/staff information legible. */
-:root[data-theme="light"] {
- color-scheme:light;
- --bg:#aebdc8;
- --surface:#d9e1e7;
- --surface2:#cbd6df;
- --ink:#142436;
- --muted:#314457;
- --line:#9aabba;
- --gold:#604016;
- --gold2:#97733e;
- --goldbg:#e6dac3;
- --green:#12573e;
- --greenbg:#c5e3d3;
- --red:#8e2937;
- --redbg:#efd2d6;
- --blue:#214e84;
- --bluebg:#c9dbed;
- --primary:#1c3e64;
- --primary-hover:#102c4e;
- --primary-ink:#fff;
- --glass-top:#dde4eaff;
- --glass-bottom:#cfd9e2ff;
- --glass-edge:#e1e7ec;
- --glass-rim:#97aabb;
- --glass-highlight:#e8edf28c;
- --chrome:#d1dce4ff;
- --table-head:#b9c9d5;
- --table-stripe:#cbd6df;
- --table-hover:#bdcdd9;
- --field:#dce4e9;
- --field-rim:#8195a9;
- --focus:#235a96;
- --disabled-bg:#c9d2dc;
- --disabled-ink:#47596d;
- --active-bg:#b6cde1;
- --active-ink:#1b426c;
- --shadow:0 14px 32px #284b7823,0 3px 9px #284b7814, inset 0 1px 0 #e5edf480;
- --glass-background:radial-gradient(ellipse at 2% 4%,#a3c2d2 0%,transparent 47%),radial-gradient(ellipse at 96% 10%,#b5b3d1 0%,transparent 46%),radial-gradient(ellipse at 56% 40%,#c9d5df 0%,transparent 52%),radial-gradient(ellipse at 3% 88%,#a9bdd0 0%,transparent 50%),radial-gradient(ellipse at 99% 93%,#afc8c7 0%,transparent 42%),linear-gradient(145deg,#aebdc8 0%,#bdcbd6 54%,#a9becd 100%);
- --liquid-shine:#e4ebf320;
- --liquid-sheen:#b3cedc10;
- --liquid-rim:#dce5ed70;
- --liquid-depth:#405b7716;
- --radius:22px;
-}
 :root[data-theme="dark"] {
  color-scheme:dark;
  --bg:#111d31;
@@ -232,7 +188,6 @@
 }
 :root[data-theme] .btn.danger:hover:not(:disabled){background:var(--redbg);border-color:var(--red);box-shadow:0 0 0 2px var(--redbg)}
 :root[data-theme] .approval-button:not(:disabled){background:var(--green);border-color:var(--green);color:var(--greenbg)}
-:root[data-theme="light"] .approval-button:not(:disabled){color:#fff}
 :root[data-theme] .pending-refresh .auto-approve[aria-checked="true"]{background:var(--greenbg);color:var(--green);border-color:var(--green)}
 :root[data-theme] .pending-refresh .auto-approve[aria-checked="false"]{background:var(--redbg);color:var(--red);border-color:var(--red)}
 :root[data-theme] .btn.range-preset.range-selected{
@@ -411,7 +366,6 @@
 }
 :root[data-theme] .btn.primary:hover:not(:disabled){background:var(--primary-hover);border-color:var(--primary-hover)}
 :root[data-theme] .approval-button:not(:disabled){background:var(--green);border-color:var(--green);color:var(--greenbg)}
-:root[data-theme="light"] .approval-button:not(:disabled){color:#fff}
 :root[data-theme] .btn.danger{background:var(--redbg);color:var(--red);border-color:var(--red)}
 :root[data-theme] :is(.btn,.icon-btn):disabled,:root[data-theme] .auth-form .btn:disabled,
 :root[data-theme] .btn.primary:disabled,:root[data-theme] .btn.danger:disabled{
@@ -460,7 +414,6 @@
 }
 
 /* Shared background media is opt-in; contrast remains independent from media. */
-:root[data-theme="light"] { --background-scrim:rgba(47,65,82,.16); }
 :root[data-theme="dark"] { --background-scrim:rgba(13,25,43,.72); }
 .background-media-layer{position:absolute;inset:0;pointer-events:none;overflow:hidden;isolation:isolate}
 #dashboard-background{position:fixed;z-index:0}
@@ -468,9 +421,6 @@
 :root[data-custom-background] #app{position:relative;z-index:1}
 .background-media-layer :is(img,video){position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:var(--bg-media-opacity,.65);filter:brightness(var(--bg-media-brightness,.85));pointer-events:none}
 .background-media-layer::after{content:"";position:absolute;inset:0;background:var(--background-scrim);pointer-events:none}
-:root[data-custom-background][data-theme="light"]{
- --glass-top:#dde4eaff;--glass-bottom:#cfd9e2ff;--chrome:#d1dce4ff;--liquid-shine:#e4ebf320;--liquid-sheen:#b3cedc10;
-}
 :root[data-custom-background][data-theme="dark"]{
  --glass-top:#273b54f5;--glass-bottom:#1b2b43f5;--chrome:#192e46fa;--liquid-shine:#d9eeff15;--liquid-sheen:#88bde710;
 }
@@ -672,19 +622,6 @@
  display:block;width:17px;height:17px;flex:none;margin:0;align-self:center;justify-self:center;
 }
 
-/* Soft pearl/slate light mode: opaque surfaces, crisp text and no background
-   refraction behind tables or navigation. Retain the glass rim without glare. */
-:root[data-theme="light"] :is(.app-chrome,.mobile-nav,.page-head,.card,.metric,.account,.auth-form,.hour-box,.otp-search-toolbar,.otp-export-toolbar,.staff-unassigned,.control-center-table){
- backdrop-filter:none;-webkit-backdrop-filter:none;
-}
-:root[data-theme="light"] :is(.page-head,.card,.metric,.account,.auth-form,.hour-box,.otp-search-toolbar,.otp-export-toolbar,.staff-unassigned,.control-center-table){
- background:linear-gradient(150deg,var(--glass-top),var(--glass-bottom));
- box-shadow:inset 0 1px var(--glass-highlight),0 4px 14px #243b5020;
-}
-:root[data-theme="light"] .app-chrome{background:var(--chrome);box-shadow:0 3px 10px #263a5020}
-:root[data-theme="light"] .card-head{background:var(--surface)}
-:root[data-theme="light"] .live-chat-shift-card > .table-wrap{background:transparent;box-shadow:none}
-:root[data-theme="light"] .btn:not(.primary):not(.danger):not(:disabled):not(.auto-approve):not(.range-selected){background:var(--surface)}
 @media(max-width:360px){
  :root[data-theme] .app-chrome .header-right .icon-btn{width:38px;height:38px;min-width:38px}
 }

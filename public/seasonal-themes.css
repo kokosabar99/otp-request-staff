@@ -3,37 +3,22 @@
 [data-seasonal-theme="christmas"]{
  --fest-base:#102a25;--fest-glow:#315a41;--fest-second:#58252e;--fest-accent:#e9c887;--fest-particle:#e5eee6;
  --fest-dark-panel:#203b34;--fest-dark-mid:#2a4840;--fest-dark-line:#587568;
- --fest-light-panel:#e1e9e1;--fest-light-mid:#d1ded3;--fest-light-line:#9db4a3;--fest-light-ink:#19372a;
- --fest-light-bg:#a9c1af;--fest-light-glow:#d7cab5;--fest-light-second:#ad8587;
- --fest-light-accent:#775026;--fest-light-primary:#235744;
 }
 [data-seasonal-theme="new-year"]{
  --fest-base:#111b35;--fest-glow:#354777;--fest-second:#52436b;--fest-accent:#f6d697;--fest-particle:#ffe1a3;
  --fest-dark-panel:#26354e;--fest-dark-mid:#31435e;--fest-dark-line:#64738d;
- --fest-light-panel:#e3e8f0;--fest-light-mid:#d1dbe7;--fest-light-line:#9daec4;--fest-light-ink:#25364c;
- --fest-light-bg:#a8b8d0;--fest-light-glow:#cec4d2;--fest-light-second:#b9a584;
- --fest-light-accent:#78501e;--fest-light-primary:#304b75;
 }
 [data-seasonal-theme="lunar-new-year"]{
  --fest-base:#35151d;--fest-glow:#73303a;--fest-second:#673e24;--fest-accent:#f5d08a;--fest-particle:#f8d99a;
  --fest-dark-panel:#49282d;--fest-dark-mid:#5c343b;--fest-dark-line:#91666a;
- --fest-light-panel:#efe3dc;--fest-light-mid:#e2cec8;--fest-light-line:#bf9b95;--fest-light-ink:#492a2b;
- --fest-light-bg:#c9a5a0;--fest-light-glow:#e1c5a1;--fest-light-second:#bf7772;
- --fest-light-accent:#80501d;--fest-light-primary:#883b42;
 }
 [data-seasonal-theme="eid"]{
  --fest-base:#112e2e;--fest-glow:#2c665b;--fest-second:#6b5834;--fest-accent:#ead6a1;--fest-particle:#f3ddab;
  --fest-dark-panel:#20423c;--fest-dark-mid:#2a514b;--fest-dark-line:#5c8075;
- --fest-light-panel:#e0e9df;--fest-light-mid:#d2e0d3;--fest-light-line:#99b0a2;--fest-light-ink:#1f3c35;
- --fest-light-bg:#a7c0b2;--fest-light-glow:#d9d1ae;--fest-light-second:#94b3a4;
- --fest-light-accent:#725128;--fest-light-primary:#296052;
 }
 [data-seasonal-theme="independence"]{
  --fest-base:#311d2b;--fest-glow:#682e3a;--fest-second:#685959;--fest-accent:#f4dbb1;--fest-particle:#f2e4da;
  --fest-dark-panel:#412c36;--fest-dark-mid:#553741;--fest-dark-line:#89666f;
- --fest-light-panel:#eee5e3;--fest-light-mid:#e1d1d4;--fest-light-line:#baa2a5;--fest-light-ink:#492e36;
- --fest-light-bg:#c9a6aa;--fest-light-glow:#e0cec6;--fest-light-second:#bd777c;
- --fest-light-accent:#8b4144;--fest-light-primary:#923c49;
 }
 [data-seasonal-theme="classic"]{
  --fest-base:#15283e;--fest-glow:#34647c;--fest-second:#4e446e;--fest-accent:#e3c991;--fest-particle:#d9eafa;
@@ -44,12 +29,7 @@
 [data-seasonal-theme]{
  --fest-art:radial-gradient(ellipse at 5% 14%,var(--fest-glow) 0%,transparent 58%),radial-gradient(ellipse at 96% 80%,var(--fest-second) 0%,transparent 57%),linear-gradient(145deg,var(--fest-base),var(--fest-base));
 }
-:root[data-theme="light"] :is(.background-preview)[data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]),
-:root[data-theme="light"][data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]){
- --fest-art:radial-gradient(ellipse at 5% 14%,var(--fest-light-glow) 0%,transparent 58%),radial-gradient(ellipse at 96% 80%,var(--fest-light-second) 0%,transparent 57%),linear-gradient(145deg,var(--fest-light-bg),var(--fest-light-bg));
- --fest-particle:var(--fest-light-accent);
-}
-/* Full color palettes, in both light and dark, independent of decorative opacity. */
+/* Full dark palettes, independent of decorative opacity. */
 :is(:root[data-theme][data-seasonal-theme],.background-preview[data-seasonal-theme]):not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]){
  --bg:var(--fest-base);--surface:var(--fest-dark-panel);--surface2:var(--fest-dark-mid);
  --ink:#f6f4ef;--muted:#e2dfdc;--line:var(--fest-dark-line);--gold:var(--fest-accent);--gold2:#c5a266;--goldbg:#493c2c;
@@ -60,15 +40,6 @@
  --field:var(--fest-dark-panel);--field-rim:var(--fest-dark-line);--focus:var(--fest-accent);--active-bg:var(--fest-dark-mid);--active-ink:var(--fest-accent);
  --liquid-shine:#ffffff10;--liquid-sheen:#d6b4780d;--liquid-rim:var(--glass-rim);--liquid-depth:#090d173b;
  --glass-background:var(--fest-art);--shadow:0 8px 20px #10131930;
-}
-:root[data-theme="light"][data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]),
-:root[data-theme="light"] .background-preview[data-seasonal-theme]:not([data-seasonal-theme="classic"]):not([data-seasonal-theme="custom"]){
- --bg:var(--fest-light-bg);--surface:var(--fest-light-panel);--surface2:var(--fest-light-mid);--ink:var(--fest-light-ink);--muted:var(--fest-light-ink);--line:var(--fest-light-line);
- --gold:var(--fest-light-accent);--gold2:#ac8853;--goldbg:#e9dbc1;--primary:var(--fest-light-primary);--primary-hover:var(--fest-light-ink);--primary-ink:#fff;
- --glass-top:var(--fest-light-panel);--glass-bottom:var(--fest-light-mid);--glass-rim:var(--fest-light-line);--glass-edge:#f2eae1;--glass-highlight:#ffffff46;--chrome:var(--fest-light-panel);
- --table-head:var(--fest-light-mid);--table-stripe:color-mix(in srgb,var(--fest-light-panel) 50%,var(--fest-light-mid));--table-hover:color-mix(in srgb,var(--fest-light-mid) 87%,var(--fest-light-line));
- --field:var(--fest-light-panel);--field-rim:var(--fest-light-line);--focus:var(--fest-light-primary);--active-bg:var(--fest-light-mid);--active-ink:var(--fest-light-ink);
- --liquid-shine:#ffffff1a;--liquid-sheen:#cfb18b12;--liquid-rim:var(--glass-rim);--liquid-depth:#23312e18;--glass-background:var(--fest-art);--shadow:0 6px 15px #273b3020;
 }
 :root[data-seasonal-theme] #app{position:relative;z-index:1}
 :root[data-seasonal-theme]:not([data-seasonal-theme="custom"]) :is(.page-head,.card,.metric,.account,.hour-box,.otp-search-toolbar,.otp-export-toolbar,.staff-unassigned,.control-center-table,.app-chrome,.mobile-nav){
@@ -123,7 +94,6 @@
 .tree-lights{left:31%;top:44%;width:6%;aspect-ratio:1;border-radius:50%;background:#ffe8ac;box-shadow:19cqw -12cqw #d94242,27cqw 7cqw #ffdf7c,-9cqw 18cqw #fdbc57,17cqw 30cqw #f7e6be,-14cqw 35cqw #dd5959,35cqw 36cqw #f0c170;z-index:4;animation:fest-glow 2.5s ease-in-out infinite}
 .tree-gift{left:58%;top:78%;width:31%;height:23%;z-index:5;border:1px solid #f0c68b;border-radius:6%;background:linear-gradient(90deg,transparent 40%,#e2ba6e 40% 57%,transparent 57%),linear-gradient(0deg,#ae1e37 40%,#e5bc70 40% 57%,#be3640 57%);box-shadow:0 4px 8px #17291c50}
 [data-scene="christmas"] .scene-particle{animation-name:fest-snowfall;color:#fff;opacity:.85}
-:root[data-theme="light"] [data-scene="christmas"] .scene-particle{color:#fff;text-shadow:0 0 4px #435f5e,0 0 9px #fff}
 [data-scene="christmas"] .scene-kind-1{color:#e9c77c}
 /* New Year: expanding glittering rays, dotted outer sparks and rising rocket. */
 .fest-firework{--burst:#ffd98a;--burst2:#f6eee0}
@@ -134,8 +104,6 @@
 .firework-sparks{inset:0;background:repeating-conic-gradient(from 20deg,var(--burst2) 0 2.5deg,transparent 3deg 14deg);mask-image:radial-gradient(transparent 58%,#000 60% 67%,transparent 69%)}
 .firework-center{inset:16%;background:repeating-conic-gradient(var(--burst2) 0 3deg,transparent 4deg 31deg);mask-image:radial-gradient(#000 0 18%,transparent 21% 37%,#000 39% 45%,transparent 48%)}
 .firework-rocket{top:49%;left:49%;width:3%;height:23%;border-radius:50%;background:linear-gradient(#fffbc7,#f6cf77,transparent);animation:fest-rocket 4.8s linear var(--motion-delay) infinite}
-:root[data-theme="light"] [data-scene="new-year"] .fest-firework{--burst:#98651d;--burst2:#a97b32}
-:root[data-theme="light"] [data-scene="new-year"] .scene-rail-1 .fest-firework{--burst:#375f96;--burst2:#92618e}
 /* Imlek: silk lantern, gold collars, visible tassels and a glowing center. */
 .fest-lantern{animation:fest-lantern-swing 3.4s ease-in-out infinite;transform-origin:50% 0;filter:drop-shadow(0 5px 8px #4c1a2150)}
 .lantern-cord{left:49%;top:0;width:2%;height:15%;background:#edc789}
@@ -170,7 +138,6 @@
 .fest-crystal{animation:fest-float 6s ease-in-out infinite;filter:drop-shadow(0 4px 12px #83bbd357)}
 .fest-crystal i{left:21%;top:20%;width:58%;aspect-ratio:1;transform:rotate(45deg);border:1px solid #e2ecfa99;border-radius:18%;background:linear-gradient(135deg,#d8f1ff80,#81b2d41c 45%,#7a75be55 70%,#e0ebff50);box-shadow:inset 0 0 12px #d6edff7a,0 0 12px #b0d5e42e}
 .fest-crystal i:nth-child(2){transform:rotate(45deg) scale(.72);background:transparent}.fest-crystal i:nth-child(3){left:68%;top:10%;width:24%;animation:fest-glow 3s infinite}
-:root[data-theme="light"] [data-scene="classic"] .scene-particle{color:#456884}
 /* Preview makes animation unmistakable: artwork gets its own unobstructed stage. */
 .background-preview:not([data-seasonal-theme="custom"]){padding-top:156px}
 .background-preview .season-effects{height:144px;bottom:auto}
@@ -222,15 +189,11 @@
 @media(max-width:1100px){.theme-library-layout{grid-template-columns:minmax(0,1.3fr) minmax(0,1fr)}.season-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:760px){.theme-library-layout{grid-template-columns:minmax(0,1fr)}.season-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.season-thumbnail{height:68px}.season-card-copy small{font-size:10px}}
 /* Explicit Classic/custom preview palette so the preview never inherits a
-   previously selected festival's colors. Mode switching remains personal. */
+   previously selected festival's colors. Dark mode is shared by everyone. */
 .background-preview:is([data-seasonal-theme="classic"],[data-seasonal-theme="custom"]){
  --surface:#23354e;--surface2:#2b4058;--ink:#f4f7fc;--muted:#d0dfed;--line:#536680;--glass-rim:#536c8b;--primary:#efd4a1;--primary-ink:#18283e;--liquid-depth:#07132365;
  --glass-background:radial-gradient(ellipse at 5% 0%,#284e68,transparent 55%),radial-gradient(ellipse at 100% 20%,#413561,transparent 50%),linear-gradient(145deg,#111d31,#182c44);
  background:var(--glass-background);
-}
-:root[data-theme="light"] .background-preview:is([data-seasonal-theme="classic"],[data-seasonal-theme="custom"]){
- --surface:#d9e1e7;--surface2:#cbd6df;--ink:#142436;--muted:#314457;--line:#9aabba;--glass-rim:#97aabb;--primary:#1c3e64;--primary-ink:#fff;--liquid-depth:#405b7716;
- --glass-background:radial-gradient(ellipse at 5% 0%,#a3c2d2,transparent 55%),radial-gradient(ellipse at 100% 20%,#b5b3d1,transparent 50%),linear-gradient(145deg,#aebdc8,#bdcbd6);
 }
 
 /* Premium collection: original 3D render atlas (one ~300 KiB WebP).
@@ -321,7 +284,6 @@
 :root[data-premium-art="ready"] [data-scene="lunar-new-year"] .scene-particle{color:#ffd185;text-shadow:0 0 6px #f1ae6d}
 :root[data-premium-art="ready"] [data-scene="eid"] .scene-particle{color:#ffe8b6;text-shadow:0 0 6px #dec17b}
 :root[data-premium-art="ready"] [data-scene="classic"] .scene-particle{color:#d5eaff;text-shadow:0 0 8px #9ed9fc}
-:root[data-premium-art="ready"][data-theme="light"] [data-scene]:not([data-scene="christmas"]) .scene-particle{color:#8f7142}
 :root[data-premium-art="ready"] .scene-rail{gap:12px}
 :root[data-premium-art="ready"] #seasonal-background .scene-ornament{max-width:194px}
 :root[data-premium-art="ready"] #seasonal-background .scene-ornament:nth-child(2){max-width:150px}

@@ -21,7 +21,7 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
 
 ## Cara pakai
 - Pilih tema Natal, Tahun Baru, Imlek Chinese, Idul Fitri, 17 Agustus, atau Classic Glass.
-  Setiap preset memiliki palet warna gelap/terang dan ilustrasi 3D premium asli (satu aset WebP statis) dengan animasi CSS:
+  Setiap preset memiliki palet warna gelap dan ilustrasi 3D premium asli (satu aset WebP statis) dengan animasi CSS:
   Santa bergerak lembut, salju turun, kembang api mekar, lampion berayun, bulan sabit dan
   ketupat, bendera berkibar, atau kristal kaca. Dekorasi berada di tepi dashboard
   pada desktop dan pada ruang khusus di layar sempit. Preview menunjukkan gerakan
@@ -47,7 +47,7 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
 - Video mute, loop, diputar dari Blob lokal setelah satu kali unduh per tab, dan dijeda ketika
   tab disembunyikan atau pengguna memilih reduced motion. Codec harus didukung browser.
 - Lapisan kontras tetap aktif walaupun intensitas 100%; hanya media diwarnai/diatur,
-  bukan teks, tabel, tombol, modal, maupun data. Tema terang dan gelap tetap tersedia.
+  bukan teks, tabel, tombol, modal, maupun data. Semua preset menggunakan mode gelap.
 
 ## Hemat Free Plan
 Satu file aktif maksimal 5 MiB, bukan 5 MiB per staff. Gunakan gambar WebP/JPEG di bawah

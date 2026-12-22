@@ -313,3 +313,15 @@ test('theme schedule controls show WIB and allow preview without global change',
  assert(vm.runInContext("scheduleModal.body.includes('TANGGAL (WIB)')&&scheduleModal.body.includes('JAM (WIB)')",ctx));
  assert.equal(vm.runInContext('state.background.preset',ctx),'classic');
 });
+
+
+test('login and dashboard render without light/dark controls while retaining other header actions',async()=>{
+ const ctx=await context();
+ vm.runInContext("globalThis.appNode={};document.documentElement={dataset:{theme:'dark'}};document.querySelector=selector=>selector==='#app'?appNode:null;renderPage=()=>{};renderAuth();",ctx);
+ const login=vm.runInContext('appNode.innerHTML',ctx);
+ assert(login.includes('Masuk dashboard')&&!login.includes('data-action="theme"'));
+ vm.runInContext("state=demoSeed();normalizeDemo();page='dashboard';render();",ctx);
+ const dashboard=vm.runInContext('appNode.innerHTML',ctx);
+ assert(!dashboard.includes('data-action="theme"')&&!dashboard.includes('Ganti tema'));
+ assert(dashboard.includes('data-action="control-center"')&&dashboard.includes('data-action="notifications"')&&dashboard.includes('data-action="logout"'));
+});

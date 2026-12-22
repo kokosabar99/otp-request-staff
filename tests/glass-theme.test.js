@@ -16,29 +16,39 @@ test('glass theme loads after existing desktop and mobile cascade; CSS parses cl
  assert(compiled.code.includes('backdrop-filter:blur'));
  assert(css.includes('prefers-reduced-transparency'));
 });
-for(const mode of ['light','dark'])test(mode+' glass palette keeps contrast above 4.5:1 for key text and controls',async()=>{
+for(const mode of ['dark'])test(mode+' glass palette keeps contrast above 4.5:1 for key text and controls',async()=>{
  const p=themeVars(await read('glass.css'),mode);
  const pairs=[['ink','surface'],['ink','surface2'],['muted','surface'],['muted','table-head'],['muted','table-stripe'],['muted','table-hover'],['gold','goldbg'],['green','greenbg'],['red','redbg'],['blue','bluebg'],['primary-ink','primary'],['active-ink','active-bg'],['disabled-ink','disabled-bg'],['ink','field'],['muted','field'],['muted','bg'],['gold','bg']];
  for(const [f,b] of pairs)assert(contrast(rgb(p[f]),rgb(p[b]))>=4.5,`${mode} ${f}/${b}`);
- const stops=mode==='light'?['#a3c2d2','#b5b3d1','#c9d5df','#a9bdd0','#afc8c7','#b5c5d2','#bdcbd6','#a9becd']:['#284e68','#413561','#203f59','#234a50','#111d31','#14243d','#182c44'];
+ const stops=['#284e68','#413561','#203f59','#234a50','#111d31','#14243d','#182c44'];
  for(const base of stops)for(const surface of ['glass-top','glass-bottom','chrome'])for(const f of ['ink','muted','gold'])
   assert(contrast(rgb(p[f]),mixed(p[surface],base))>=4.5,`${mode} ${f}/${surface} on ${base}`);
 });
 
-test('light surfaces use subdued blue-gray colors and keep roster tables within the available width',async()=>{
- const css=await read('glass.css'),p=themeVars(css,'light');
- assert(luminance(rgb(p.surface))<0.78);
- assert(luminance(rgb(p.bg))<0.62);
+test('dark-only startup ignores old light preferences and removes the mode switch and light CSS',async()=>{
+ const [html,app,style,glass,seasonal,offline,manifest,sw]=await Promise.all(['index.html','app.js','style.css','glass.css','seasonal-themes.css','offline.html','manifest.webmanifest','sw.js'].map(read));
+ assert.match(html,/<html[^>]+data-theme="dark"/);
+ assert.match(html,/<meta name="color-scheme" content="dark">/);
+ assert(!html.includes('localStorage.getItem'));
+ assert(!app.includes('themeBtn')&&!app.includes('data-action="theme"')&&!app.includes("case'theme'"));
+ assert(!app.includes("getItem('wdbos-theme')"));
+ for(const css of [style,glass,seasonal]){
+  assert(!css.includes('[data-theme="light"]')&&!css.includes('color-scheme:light'));
+  assert.equal((await transform(css,{loader:'css',minify:true})).warnings.length,0);
+ }
+ assert(glass.includes('color-scheme:dark')&&!seasonal.includes('--fest-light-'));
+ assert(offline.includes('data-theme="dark"')&&offline.includes('background:#111d31'));
+ assert.equal(JSON.parse(manifest).theme_color,'#111d31');
+ assert.equal(JSON.parse(manifest).background_color,'#111d31');
+ assert(sw.includes('otp-request-offline-v2'));
+});
+test('dark surfaces keep roster tables within the available width and header buttons centered',async()=>{
+ const css=await read('glass.css'),p=themeVars(css,'dark');
+ assert(luminance(rgb(p.surface))<0.1);
  assert.match(css,/\.fit-roster table\{width:100%;min-width:0;max-width:100%;table-layout:fixed/);
  assert.match(css,/\.fit-roster tbody tr\{display:grid/);
-});
-
-test('roster names stay on one line and light mode uses opaque, unblurred content surfaces',async()=>{
- const css=await read('glass.css'),p=themeVars(css,'light');
- for(const surface of ['glass-top','glass-bottom','chrome'])assert(p[surface].endsWith('ff'),surface);
  assert.match(css,/\.fit-roster td:first-child strong\{white-space:nowrap;overflow-wrap:normal/);
  assert.match(css,/\.header-right \.icon-btn\{\s*display:inline-grid;place-items:center;flex:none;padding:0/);
- assert.match(css,/:root\[data-theme="light"\][^{]*\.app-chrome[^{}]*\{\s*backdrop-filter:none;-webkit-backdrop-filter:none/);
 });
 
 test('desktop queue stays centered between the shift panels and small screens show it first',async()=>{
@@ -61,8 +71,7 @@ test('six seasonal CSS palettes have contrast-safe text, decorative-only animati
   const block=css.match(new RegExp('\\[data-seasonal-theme="'+id+'"\\]\\{([^}]+)\\}'))[1];
   const vars=Object.fromEntries([...block.matchAll(/--fest-([\w-]+):\s*(#[0-9a-f]{6});/gi)].map(m=>[m[1],m[2]]));
   for(const fg of ['#f6f4ef','#e2dfdc',vars.accent])for(const bg of [vars['dark-panel'],vars['dark-mid']])assert(contrast(rgb(fg),rgb(bg))>=4.5,id+' dark');
-  for(const fg of [vars['light-ink'],vars['light-accent']])for(const bg of [vars['light-panel'],vars['light-mid']])assert(contrast(rgb(fg),rgb(bg))>=4.5,id+' light');
-  assert(contrast(rgb('#fff'),rgb(vars['light-primary']))>=4.5,id+' button');
+  assert(contrast(rgb('#28251f'),rgb(vars.accent))>=4.5,id+' button');
  }
  assert.match(css,/\.season-effects\{[^}]*pointer-events:none;z-index:0/);
  assert.match(css,/prefers-reduced-motion:reduce\)\{\.season-effects \*\{animation:none!important/);
