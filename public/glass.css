@@ -595,15 +595,15 @@
 :root[data-theme] .shift-schedule-table th:nth-child(2){width:18%}
 :root[data-theme] .shift-schedule-table th:nth-child(3){width:10%}
 :root[data-theme] .shift-schedule-table th:nth-child(4),:root[data-theme] .shift-schedule-table th:nth-child(5){width:16%}
-@media(min-width:1501px){
+@media(min-width:1701px){
  :root[data-theme] .dashboard-grid{grid-template-columns:minmax(0,1fr) minmax(190px,.44fr) minmax(0,1fr)}
  :root[data-theme] .dashboard-grid>.stack{grid-column:auto;grid-row:auto;grid-template-columns:1fr}
 }
-@media(min-width:1001px) and (max-width:1500px){
+@media(min-width:1151px) and (max-width:1700px){
  :root[data-theme] .dashboard-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
  :root[data-theme] .dashboard-grid>.stack{grid-column:1/-1;grid-row:2;grid-template-columns:1fr}
 }
-@media(min-width:761px) and (max-width:1000px){
+@media(min-width:761px) and (max-width:1150px){
  :root[data-theme] .dashboard-grid{grid-template-columns:minmax(0,1fr)}
  :root[data-theme] .dashboard-grid>.stack{grid-column:auto;grid-row:2;grid-template-columns:1fr}
 }
