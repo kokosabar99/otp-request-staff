@@ -10,6 +10,7 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
    idempotent, tidak menghapus data lama. Pada instalasi baru, `deploy-supabase.sql`
    sudah menyertakan tabel tersebut. Jangan jalankan setup ulang jika data sudah ada.
    Jalankan juga `migrations/20261222-seasonal-themes.sql` pada instalasi lama.
+   Jalankan juga `migrations/20261222-theme-schedule.sql` untuk mengaktifkan jadwal tema.
    Migrasi ini mempertahankan media dan pengaturan lama.
 2. Deploy versi ZIP ini melalui pipeline Cloudflare Pages yang biasa.
    Perintah: `npm ci && npm run build`, output `pages-dist`.
@@ -29,7 +30,14 @@ pengaturan melalui API. Staff yang telah login lainnya melihat background yang s
   preset lain tidak menghapus file sebelumnya.
 - Pilih file JPEG, PNG, GIF, WebP, MP4, atau WebM, maksimal 5 MiB.
 - Opacity (0–100%) mengatur intensitas media; kecerahan (25–120%) mengatur terang/redup.
-- Preview tidak mengubah layar staff hingga tombol **Simpan untuk semua staff** ditekan.
+- **Terapkan sekarang** langsung menetapkan tema/pengaturan untuk seluruh staff; jadwal berikutnya tetap tersimpan.
+- **Terapkan sesuai jadwal** membuka pilihan tanggal (hari/bulan/tahun) dan jam WIB.
+  Jadwal menyimpan preset, opacity dan kecerahan saat dibuat. Maksimal 30 jadwal mendatang;
+  waktu yang sama tidak boleh digunakan dua kali. Jadwal yang belum berlaku dapat dibatalkan.
+  Background kustom hanya dapat diterapkan sekarang.
+- Preview tidak mengubah layar staff. Database menentukan tema efektif menurut waktu server;
+  jadwal berlaku saat sinkronisasi berikutnya, termasuk saat dashboard dibuka kembali.
+  Tidak memerlukan cron atau polling tambahan.
 - Klik **Hapus media & kembali ke Classic** untuk menghapus file aktif dan mengembalikan Liquid Glass.
 - Tema aktif, media dan pengaturan tersimpan di satu baris privat PostgreSQL Supabase.
   Background baru mengganti file lama; pengaturan opacity tidak mengunduh ulang media.

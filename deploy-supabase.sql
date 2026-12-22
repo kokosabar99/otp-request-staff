@@ -178,6 +178,7 @@ CREATE TABLE IF NOT EXISTS otp_dashboard.dashboard_background (
  opacity integer NOT NULL DEFAULT 65 CHECK (opacity BETWEEN 0 AND 100),
  brightness integer NOT NULL DEFAULT 85 CHECK (brightness BETWEEN 25 AND 120),
  theme_preset text CHECK (theme_preset IN ('classic','christmas','new-year','lunar-new-year','eid','independence','custom')),
+ theme_schedule jsonb NOT NULL DEFAULT '[]'::jsonb CHECK (jsonb_typeof(theme_schedule)='array' AND jsonb_array_length(theme_schedule)<=32),
  CHECK ((media_id IS NULL AND mime_type IS NULL AND file_name IS NULL AND byte_size=0 AND media_data IS NULL)
    OR (media_id IS NOT NULL AND mime_type IS NOT NULL AND file_name IS NOT NULL AND byte_size>0 AND media_data IS NOT NULL AND octet_length(media_data)=byte_size))
 );

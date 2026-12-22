@@ -234,7 +234,7 @@ test('background menu ignores visibility overrides for ordinary staff and retain
  assert(vm.runInContext("allowedNav(['background'])",ctx));
  const html=vm.runInContext('backgroundPage()',ctx);
  assert.match(html,/image\/jpeg,image\/png,image\/gif,image\/webp,video\/mp4,video\/webm/);
- assert.match(html,/background-opacity/);assert.match(html,/background-brightness/);assert.match(html,/Simpan untuk semua staff/);
+ assert.match(html,/background-opacity/);assert.match(html,/background-brightness/);assert.match(html,/Terapkan sekarang/);assert.match(html,/Terapkan sesuai jadwal/);
  vm.runInContext("document.querySelector=()=>null;applyGlobalBackground=()=>{};acceptBackground({revision:4,mediaId:'version-4',opacity:40,brightness:70}); acceptBackground({revision:3,mediaId:'old',opacity:15,brightness:35});",ctx);
  assert.equal(vm.runInContext('state.background.revision',ctx),4);
  vm.runInContext("state.user=state.staff.find(s=>s.role==='KASIR');state.menuVisibility={'KASIR:background':true};",ctx);
@@ -301,4 +301,15 @@ test('seasonal gallery offers six shared themes plus custom media, and draft cha
  }
  vm.runInContext("renderSeasonEffects(exampleLayer,'custom')",ctx);
  assert.equal(vm.runInContext('exampleLayer.hidden',ctx),true);
+});
+
+test('theme schedule controls show WIB and allow preview without global change',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();page='background';state.background={revision:300,preset:'classic',opacity:65,brightness:85,schedules:[{id:'sample-fixture',preset:'eid',opacity:80,brightness:91,activateAt:'2030-03-10T00:30:00.000Z'}]};document.querySelector=()=>null;",ctx);
+ const html=vm.runInContext('backgroundPage()',ctx);
+ assert(html.includes('Terapkan sekarang')&&html.includes('Terapkan sesuai jadwal')&&html.includes('background-schedule-list'));
+ assert(html.includes('Idul Fitri')&&html.includes('07.30')&&html.includes('background-schedule-cancel:sample-fixture'));
+ vm.runInContext("bgDraft.preset='christmas';modal=(title,body,submit)=>{globalThis.scheduleModal={title,body,submit}};scheduleBackground()",ctx);
+ assert(vm.runInContext("scheduleModal.body.includes('TANGGAL (WIB)')&&scheduleModal.body.includes('JAM (WIB)')",ctx));
+ assert.equal(vm.runInContext('state.background.preset',ctx),'classic');
 });

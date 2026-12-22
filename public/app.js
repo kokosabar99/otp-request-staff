@@ -592,7 +592,7 @@ const themePresets=[
  {id:'classic',name:'Classic Glass',description:'Biru sapphire, kaca premium & kilau lembut',symbol:'◇'},
  {id:'custom',name:'Background kustom',description:'Gambar, GIF atau video pilihan Anda',symbol:'▧'}
 ];
-const backgroundDefault={revision:0,mediaId:null,opacity:65,brightness:85,byteSize:0,preset:'classic'};
+const backgroundDefault={revision:0,mediaId:null,opacity:65,brightness:85,byteSize:0,preset:'classic',schedules:[],lastActivation:null};
 const presetOf=meta=>themePresets.some(t=>t.id===meta?.preset)?meta.preset:meta?.mediaId?'custom':'classic';
 const presetInfo=id=>themePresets.find(t=>t.id===id)||themePresets[5];
 // Original illustration atlas, served as one small static asset; CSS fallback. No animation timers.
@@ -709,6 +709,35 @@ function clearBackgroundDraft(){
  bgObjectUrl='';bgFile=null;bgDraft=null;
 }
 function initBackgroundDraft(){if(!bgDraft)bgDraft={...currentBackground(),preset:presetOf(currentBackground())};}
+const scheduleWib=value=>new Date(value).toLocaleString('id-ID',{timeZone:'Asia/Jakarta',day:'numeric',month:'long',year:'numeric',hour:'2-digit',minute:'2-digit',hour12:false})+' WIB';
+function backgroundScheduleList(meta=currentBackground()){
+ const list=Array.isArray(meta.schedules)?meta.schedules:[];
+ const last=meta.lastActivation;
+ return '<div class="schedule-heading"><div><h2>Jadwal tema</h2><p class="muted">Otomatis berlaku untuk seluruh staff · WIB</p></div><span class="pill gold">'+list.length+' terjadwal</span></div>'+
+ (last?'<div class="schedule-applied">'+icon('check')+'<span><strong>'+esc(presetInfo(last.preset).name)+'</strong> diterapkan '+esc(scheduleWib(last.activateAt))+'</span></div>':'')+
+ (list.length?'<div class="theme-schedule-list">'+list.map(item=>'<div class="theme-schedule-row"><span class="schedule-theme-icon" data-seasonal-theme="'+esc(presetOf(item))+'">'+esc(presetInfo(item.preset).symbol)+'</span><div class="schedule-theme-copy"><strong>'+esc(presetInfo(item.preset).name)+'</strong><span>'+esc(scheduleWib(item.activateAt))+'</span><small>Intensitas '+esc(item.opacity)+'% · Kecerahan '+esc(item.brightness)+'%</small></div><button class="icon-btn schedule-cancel" data-action="background-schedule-cancel:'+esc(item.id)+'" title="Batalkan jadwal" aria-label="Batalkan jadwal '+esc(presetInfo(item.preset).name)+'">'+icon('trash')+'</button></div>').join('')+'</div>':'<p class="schedule-empty muted">Belum ada jadwal mendatang.</p>');
+}
+function renderBackgroundSchedule(){
+ const box=$('#background-schedule-list');if(!box)return;
+ const meta=currentBackground(),key=JSON.stringify([meta.schedules||[],meta.lastActivation||null]);
+ if(box.dataset.scheduleKey!==key){box.dataset.scheduleKey=key;box.innerHTML=backgroundScheduleList(meta);}
+}
+function scheduleBackground(){
+ if(!isAdmin()||page!=='background'||!bgDraft||bgBusy)return;
+ const settings={preset:presetOf(bgDraft),opacity:bgDraft.opacity,brightness:bgDraft.brightness};
+ if(settings.preset==='custom')throw new Error('Jadwal otomatis tersedia untuk enam tema bawaan. Background kustom hanya dapat diterapkan sekarang.');
+ const next=new Date(Date.now()+8*3600000).toISOString();
+ const minDate=new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+ modal('Terapkan sesuai jadwal', '<div class="schedule-modal-feature" data-seasonal-theme="'+settings.preset+'"><span>'+esc(presetInfo(settings.preset).symbol)+'</span><div><strong>'+esc(presetInfo(settings.preset).name)+'</strong><small>Intensitas '+settings.opacity+'% · Kecerahan '+settings.brightness+'%</small></div></div><div class="form-grid">'+field('TANGGAL (WIB)','date','date',next.slice(0,10),'required min="'+minDate+'"')+field('JAM (WIB)','time','time',next.slice(11,16),'required')+'</div><p class="muted">Saat waktunya tiba, tema ini otomatis menggantikan tema aktif. Tema sekarang tetap berlaku sampai jadwal tersebut. Jadwal selanjutnya tidak dihapus.</p>',async b=>{
+  const userId=state.user.id;bgBusy=true;
+  try{
+   const result=await api('/background/schedules','POST',{...settings,localDateTime:b.date+'T'+b.time});
+   if(state?.user.id!==userId)return;
+   acceptBackground(result.background);clearBackgroundDraft();toast('Jadwal tema berhasil disimpan.');
+  }finally{bgBusy=false;}
+ });
+ const submit=$('#modal-form [type="submit"]');if(submit)submit.textContent='Simpan jadwal';
+}
 function renderBackgroundPreview(){
  if(page!=='background'||!bgDraft)return;
  const preset=presetOf(bgDraft),custom=preset==='custom';
@@ -716,6 +745,8 @@ function renderBackgroundPreview(){
  renderSeasonEffects($('#background-preview-effects'),preset,bgDraft.opacity,bgDraft.brightness);
  for(const button of document.querySelectorAll('[data-theme-pick]'))button.setAttribute('aria-pressed',String(button.dataset.themePick===preset));
  const active=$('#background-active-preset');if(active)active.textContent=presetInfo(presetOf(currentBackground())).name;
+ renderBackgroundSchedule();
+ const scheduleButton=$('[data-action="background-schedule"]');if(scheduleButton){scheduleButton.disabled=custom;scheduleButton.title=custom?'Jadwal tersedia untuk enam tema bawaan':'';}
  const selected=$('#background-preview-title');if(selected)selected.textContent=presetInfo(preset).name;
  const mediaSettings=$('#background-custom-media');if(mediaSettings)mediaSettings.hidden=!custom;
  const previewSrc=custom?(bgObjectUrl||(mediaPath(bgDraft)===bgVideoPath&&bgVideoUrl?bgVideoUrl:mediaPath(bgDraft))):'';
@@ -729,7 +760,7 @@ function backgroundPage(){
  initBackgroundDraft();preparePremiumAtlas();
  const selected=presetOf(bgDraft),active=presetOf(currentBackground());
  const tile=t=>'<button class="season-card" type="button" data-theme-pick="'+t.id+'" data-action="background-theme:'+t.id+'" aria-pressed="'+(selected===t.id)+'"><span class="season-thumbnail" data-seasonal-theme="'+t.id+'" aria-hidden="true"><span class="theme-art theme-art-'+t.id+'">'+t.symbol+'</span>'+(premiumThumb[t.id]?'<span class="premium-thumbnail-art premium-art-'+premiumThumb[t.id]+'"></span>':'')+'<i></i><i></i><i></i></span><span class="season-card-copy"><strong>'+t.name+'</strong><small>'+t.description+'</small></span><span class="season-selection">'+icon('check')+'</span></button>';
- return pageHead('Pengaturan Tema & Background','Tema global untuk seluruh staff. Pilih, lihat preview, lalu simpan.','<span class="pill gold">CS LINE &amp; KAPTEN KASIR</span>')+
+ return pageHead('Pengaturan Tema & Background','Tema global untuk seluruh staff. Terapkan sekarang atau atur jadwal otomatis.','<span class="pill gold">CS LINE &amp; KAPTEN KASIR</span>')+
  `<div class="theme-library-layout"><section class="card background-settings season-library"><div class="season-library-head"><div><h2>Pilih tema dashboard</h2><p class="muted">Tema siap pakai</p></div><span class="pill success">Aktif: <strong id="background-active-preset">${presetInfo(active).name}</strong></span></div>
  <div class="season-grid">${themePresets.slice(0,6).map(tile).join('')}</div><div class="season-custom-choice">${tile(themePresets[6])}</div>
  <div id="background-custom-media" ${selected==='custom'?'':'hidden'}><h2>Media background</h2><p class="muted">Gunakan file pribadi hingga 5 MB. Media tersimpan tetap tersedia ketika memilih tema lain.</p>
@@ -738,9 +769,9 @@ function backgroundPage(){
  <div class="background-range"><label for="background-opacity">Intensitas dekorasi / media <strong id="background-opacity-value">${bgDraft.opacity}%</strong></label><input id="background-opacity" type="range" min="0" max="100" value="${bgDraft.opacity}"><div class="range-ends"><span>Transparan</span><span>Jelas</span></div></div>
  <div class="background-range"><label for="background-brightness">Kecerahan dekorasi / media <strong id="background-brightness-value">${bgDraft.brightness}%</strong></label><input id="background-brightness" type="range" min="25" max="120" value="${bgDraft.brightness}"><div class="range-ends"><span>Redup</span><span>Terang</span></div></div>
  <div class="info-box background-note">${icon('shield')}<span>Animasi berada di sisi dashboard atau ruang dekorasi khusus, tidak menutupi teks. Jika perangkat mengaktifkan pengurangan gerak, dekorasi tampil tanpa gerakan. Tema tidak mengubah data atau izin staff.</span></div>
- <div class="actions background-actions">${btn('Simpan untuk semua staff','background-save','primary','check')}${btn('Muat pengaturan terbaru','background-reload','','refresh')}</div><div class="season-reset">${btn('Hapus media & kembali ke Classic','background-reset','','trash')}</div></section>
+ <div class="theme-apply-options"><h2>Terapkan tema</h2><div class="actions background-actions">${btn('Terapkan sekarang','background-save','primary','check')}${btn('Terapkan sesuai jadwal','background-schedule','','calendar')}</div><p class="muted tiny">Jadwal mendatang tetap berlaku setelah penerapan manual.</p></div><div id="background-schedule-list" class="theme-schedule-card">${backgroundScheduleList()}</div><div class="actions background-actions">${btn('Muat pengaturan terbaru','background-reload','','refresh')}</div><div class="season-reset">${btn('Hapus media & kembali ke Classic','background-reset','','trash')}</div></section>
  <section class="card background-settings background-preview-card"><div class="season-preview-heading"><div><h2>Preview tampilan</h2><p class="muted" id="background-preview-title">${presetInfo(selected).name}</p></div><span class="pill gold">Preview</span></div>
- <p class="muted">Belum diterapkan kepada staff sampai Anda menyimpan.</p>
+ <p class="muted">Preview tidak mengubah tema staff hingga penerapan sekarang atau jadwal tiba.</p>
  <div class="background-preview" id="background-preview" data-seasonal-theme="${selected}"><div class="season-effects" id="background-preview-effects" aria-hidden="true"></div><div class="background-media-layer" id="background-preview-media" aria-hidden="true"></div><div class="background-preview-content"><div class="background-preview-header"><strong>OTP Request</strong><span class="pill success">Aktif</span></div><div class="background-preview-metrics"><div><span>Staff aktif</span><strong>24</strong></div><div><span>Request OTP</span><strong>8</strong></div></div><div class="background-preview-table"><strong>Daftar staff</strong><div><span>Staff A</span><span class="pill success">Hadir</span></div><div><span>Staff B</span><span class="pill gold">Menunggu</span></div></div><div class="theme-preview-button">Contoh tombol utama</div></div></div>
  <p id="background-preview-status" class="muted tiny" role="status"></p><p class="muted tiny">Data contoh · Tema mengikuti mode terang / gelap masing-masing staff.</p></section></div>`;
 }
@@ -765,12 +796,19 @@ async function saveBackground(){
   }else result=await api('/background','PUT',settings);
   if(state?.user.id!==userId)return;
   acceptBackground(result.background);clearBackgroundDraft();if(page==='background')renderPage();toast('Tema tersimpan untuk seluruh staff.');
- }finally{bgBusy=false;controls.forEach(c=>c.disabled=false);}
+ }finally{bgBusy=false;controls.forEach(c=>c.disabled=false);if(page==='background'&&bgDraft)renderBackgroundPreview();}
 }
 async function backgroundAction(action,id){
  if(!isAdmin()||page!=='background'||bgBusy)return;
  if(action==='background-theme'&&themePresets.some(t=>t.id===id)){initBackgroundDraft();bgDraft.preset=id;renderBackgroundPreview();return;}
  if(action==='background-save')return saveBackground();
+ if(action==='background-schedule')return scheduleBackground();
+ if(action==='background-schedule-cancel'){
+  const item=(currentBackground().schedules||[]).find(s=>s.id===id);if(!item)return;
+  return confirmAction('Batalkan jadwal tema?',presetInfo(item.preset).name+' · '+scheduleWib(item.activateAt),async()=>{
+   bgBusy=true;try{const result=await api('/background/schedules/'+id,'DELETE',{});acceptBackground(result.background);toast('Jadwal tema dibatalkan.');}finally{bgBusy=false;}
+  },'Batalkan jadwal');
+ }
  if(action==='background-reload'){const data=await api('/background');acceptBackground(data.background);clearBackgroundDraft();renderPage();toast('Pengaturan terbaru dimuat.');}
  if(action==='background-reset')await confirmAction('Kembalikan background bawaan?','File background aktif akan dihapus dari database. Semua staff kembali ke tema Liquid Glass bawaan.',async()=>{bgBusy=true;try{const data=await api('/background','DELETE',{});if(state){acceptBackground(data.background);clearBackgroundDraft();if(page==='background')renderPage();toast('Background bawaan dipulihkan.');}}finally{bgBusy=false;}},'Hapus background');
 }

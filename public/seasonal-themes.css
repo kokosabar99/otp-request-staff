@@ -371,3 +371,64 @@
  :root[data-premium-art="ready"] .premium-flag-segment{transform:none}
 }
 :root[data-scene-paused] .scene-ornament::before,:root[data-scene-paused] .scene-ornament::after{animation-play-state:paused!important}
+
+/* Refined atmospheric framing; light is painted behind the ornaments and never
+   above live data. All application panels retain their contrast-safe surfaces. */
+:root[data-premium-art="ready"] .background-preview:not([data-seasonal-theme="custom"]){
+ --premium-edge:color-mix(in srgb,var(--fest-accent) 65%,transparent);
+ border-color:var(--premium-edge);box-shadow:inset 0 1px #fff3d32b,0 10px 26px #10233122;
+ padding-top:196px;
+}
+:root[data-premium-art="ready"] .background-preview .season-effects{
+ height:185px;
+ background:radial-gradient(ellipse at 21% 42%,color-mix(in srgb,var(--fest-accent) 27%,transparent),transparent 47%),radial-gradient(ellipse at 81% 52%,color-mix(in srgb,var(--fest-glow) 35%,transparent),transparent 51%);
+}
+:root[data-premium-art="ready"] .background-preview .scene-rail{top:10px;bottom:10px}
+:root[data-premium-art="ready"] .background-preview .season-effects::after{
+ inset:7px 4% 7px;border:1px solid #ead09b45;border-radius:17px;
+ background:linear-gradient(108deg,transparent 16%,#fff5d70d 37%,transparent 62%);
+}
+:root[data-premium-art="ready"] #seasonal-background .scene-rail::before{
+ content:"";position:absolute;inset:2% 0;border-radius:60%;
+ background:radial-gradient(ellipse at 50% 45%,color-mix(in srgb,var(--fest-accent) 13%,transparent),transparent 69%);
+ pointer-events:none;opacity:.8;
+}
+:root[data-premium-art="ready"] .scene-ornament::before{
+ background:radial-gradient(ellipse at center,color-mix(in srgb,var(--fest-accent) 28%,transparent),transparent 67%);
+}
+:root[data-premium-art="ready"] .scene-ornament::after{
+ width:20%;top:10%;right:6%;background:linear-gradient(90deg,transparent 45%,#ffffe8 49% 51%,transparent 55%),linear-gradient(0deg,transparent 45%,#ffffe8 49% 51%,transparent 55%);filter:drop-shadow(0 0 5px var(--fest-accent));
+}
+:root[data-premium-art="ready"] .season-card:not([data-theme-pick="custom"]) .season-thumbnail::after{
+ border:1px solid #f2d8a76b;background:radial-gradient(ellipse at center,color-mix(in srgb,var(--fest-accent) 25%,transparent),transparent 70%);
+}
+:root[data-premium-art="ready"] .season-card[aria-pressed="true"]{box-shadow:0 0 0 2px var(--goldbg),0 5px 15px #c2a16c33}
+:root[data-premium-art="ready"] .season-card:hover .premium-thumbnail-art{transform:translate(-50%,-50%) scale(1.075) rotate(-2deg)}
+/* Schedule controls follow the existing dashboard surface and typography. */
+.theme-apply-options{margin-top:18px;padding:15px 0 10px;border-top:1px solid var(--line)}
+.theme-apply-options h2{font-size:15px;margin:0 0 10px}
+.theme-apply-options .background-actions{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.theme-apply-options .btn{width:100%;justify-content:center;min-height:42px;white-space:normal}
+.theme-apply-options p{margin:8px 0 0}
+.theme-schedule-card{border:1px solid var(--glass-rim);border-radius:16px;background:var(--surface);padding:15px;margin:10px 0 16px}
+.schedule-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.schedule-heading h2{font-size:15px;margin:0 0 4px}
+.schedule-heading p{font-size:11px;margin:0}
+.theme-schedule-list{display:grid;gap:7px}
+.theme-schedule-row{display:grid;grid-template-columns:40px minmax(0,1fr) 34px;align-items:center;gap:10px;padding:9px;border-radius:12px;border:1px solid var(--line);background:var(--surface2)}
+.schedule-theme-icon{width:38px;height:38px;display:grid;place-items:center;border-radius:11px;background:var(--fest-art);color:var(--fest-accent);font-size:23px;border:1px solid #eacc8c44}
+.schedule-theme-copy{display:grid;gap:2px;min-width:0}
+.schedule-theme-copy strong{font-size:13px;overflow-wrap:anywhere}
+.schedule-theme-copy span{font-size:12px;color:var(--ink)}
+.schedule-theme-copy small{font-size:10.5px;color:var(--muted)}
+.schedule-cancel{width:32px;height:32px;display:grid;place-items:center;padding:0}
+.schedule-cancel svg{width:16px;height:16px}
+.schedule-applied{display:flex;gap:8px;align-items:center;font-size:11px;padding:9px;border:1px solid var(--line);border-radius:10px;margin:8px 0;color:var(--ink)}
+.schedule-applied svg{width:16px;height:16px;flex:none}
+.schedule-empty{padding:7px 0 2px;margin:0;font-size:12px}
+.schedule-modal-feature{display:flex;align-items:center;gap:12px;color:#fff;background:var(--fest-art);border:1px solid #d3b477;border-radius:14px;padding:16px;margin-bottom:16px}
+.schedule-modal-feature>span{font-size:36px;color:var(--fest-accent);line-height:1}
+.schedule-modal-feature strong,.schedule-modal-feature small{display:block;color:#fff}
+.schedule-modal-feature small{font-size:12px;margin-top:3px}
+@media(max-width:520px){.theme-apply-options .background-actions{grid-template-columns:1fr}.schedule-heading{align-items:flex-start}.theme-schedule-card{padding:12px}}
+@media(prefers-reduced-motion:reduce){.season-card:hover .premium-thumbnail-art{transform:translate(-50%,-50%);transition:none}}

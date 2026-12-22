@@ -82,11 +82,11 @@ test('Supabase SQL creates private schema and supports setup/login/state with th
   const firstMedia=(await(await upload()).json()).background;
   const secondMedia=(await(await upload()).json()).background;
   assert.notEqual(firstMedia.mediaId,secondMedia.mediaId);
-  assert.equal(secondMedia.revision,2);
+  assert.equal(secondMedia.revision,200);
   const bytes=await req('/background/media/'+secondMedia.mediaId);
   assert.deepEqual(Buffer.from(await bytes.arrayBuffer()),png);
   const adjusted=(await(await req('/background','PUT',{opacity:15,brightness:75})).json()).background;
-  assert.equal(adjusted.revision,3);assert.equal(adjusted.mediaId,secondMedia.mediaId);
+  assert.equal(adjusted.revision,300);assert.equal(adjusted.mediaId,secondMedia.mediaId);
   assert.equal((await(await req('/background','DELETE',{})).json()).background.mediaId,null);
 
 

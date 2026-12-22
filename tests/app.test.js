@@ -898,6 +898,49 @@ test('shared background only managers can change; authenticated staff see metada
  assert.equal((await db.query('SELECT media_data FROM dashboard_background')).rows[0].media_data,null);
 });
 
+test('theme scheduling uses WIB, keeps future schedules, activates at database time, and respects roles',async()=>{
+ const login=async(username,password)=>(await call('/login','POST',{username,password},'')).headers.get('Set-Cookie').split(';')[0];
+ const manager=await login('managed-line','1'),captain=await login('owner','owner-test-password'),cashier=await login('managed-kasir','updated-self-service-password'),lc=await login('managed-lc','updated-self-service-password');
+ const start=Date.now(),at=mins=>new Date(start+7*3600000+mins*60000).toISOString().slice(0,16);
+ const data=(preset,localDateTime)=>({preset,localDateTime,opacity:77,brightness:93});
+ const get=async(cookie=cashier)=>(await(await call('/background','GET',undefined,cookie)).json()).background;
+ const add=async(body,cookie=manager)=>(await(await call('/background/schedules','POST',body,cookie)).json()).background;
+ await assert.rejects(add(data('eid',at(120)),cashier),e=>e.status===403);
+ await assert.rejects(add(data('eid',at(120)),lc),e=>e.status===403);
+ await assert.rejects(add(data('eid','2025-02-31T08:00')),e=>e.status===400);
+ await assert.rejects(add(data('eid',at(-20))),e=>e.status===400);
+ await assert.rejects(add(data('custom',at(140))),e=>e.status===400);
+ const base=await get(),first=await add(data('christmas',at(120)));
+ assert.equal(first.preset,base.preset);assert.equal(first.schedules.length,1);assert(first.revision>base.revision);
+ assert.equal(first.schedules[0].activateAt,new Date(at(120)+':00+07:00').toISOString());
+ const second=await add(data('new-year',at(180)),captain);assert.equal(second.schedules.length,2);
+ await assert.rejects(add(data('eid',at(180))),e=>e.status===409);
+ const third=await add(data('eid',at(240)));assert.equal(third.schedules.length,3);
+ const thirdId=third.schedules.at(-1).id;
+ await assert.rejects(call('/background/schedules/'+thirdId,'DELETE',{},cashier),e=>e.status===403);
+ const canceled=(await(await call('/background/schedules/'+thirdId,'DELETE',{},manager)).json()).background;
+ assert.equal(canceled.schedules.length,2);
+ const manual=(await(await call('/background','PUT',{preset:'classic',opacity:66,brightness:88},manager)).json()).background;
+ assert.equal(manual.preset,'classic');assert.equal(manual.schedules.length,2);
+ const version=(await(await call('/requests/sync','GET',undefined,cashier)).json()).version;
+ // Simulate the database clock passing a due time without changing production data.
+ const [a,b]=manual.schedules;
+ await db.query("UPDATE dashboard_background SET theme_schedule=jsonb_set(theme_schedule,'{0,activateAt}',to_jsonb($1::text))",[new Date(Date.now()-120000).toISOString()]);
+ const activated=await get();assert.equal(activated.preset,'christmas');assert.equal(activated.opacity,77);assert.equal(activated.brightness,93);assert.equal(activated.lastActivation.id,a.id);assert.equal(activated.schedules.length,1);assert(activated.revision>manual.revision);
+ const synced=await(await call('/requests/sync?version='+version,'GET',undefined,cashier)).json();
+ assert.equal(synced.background.preset,'christmas');assert.notEqual(synced.version,version);
+ assert.equal((await(await call('/state','GET',undefined,lc)).json()).background.preset,'christmas');
+ await assert.rejects(call('/background/schedules/'+a.id,'DELETE',{},manager),e=>e.status===404);
+ await db.query("UPDATE dashboard_background SET theme_schedule=jsonb_set(theme_schedule,'{1,activateAt}',to_jsonb($1::text))",[new Date(Date.now()-30000).toISOString()]);
+ const latest=await get();assert.equal(latest.preset,'new-year');assert(latest.revision>activated.revision);assert.equal(latest.schedules.length,0);
+ // A new schedule must not revert the effective theme, even if old schedules are pruned.
+ const afterAdd=await add(data('independence',at(300)));assert.equal(afterAdd.preset,'new-year');assert(afterAdd.revision>latest.revision);
+ const now=(await(await call('/background','PUT',{preset:'eid',opacity:60,brightness:85},manager)).json()).background;
+ assert.equal(now.preset,'eid');assert.equal(now.schedules.length,1);assert.equal(now.lastActivation,null);
+ await call('/background/schedules/'+now.schedules[0].id,'DELETE',{},manager);
+ await call('/background','DELETE',{},manager);
+});
+
 test('QR recovery restores only unreadable existing secrets, preserves IDs and permissions, blocks working accounts and duplicate matches',async()=>{
  const category=(await db.query('SELECT id FROM categories WHERE deleted_at IS NULL LIMIT 1')).rows[0].id;
  const staff=(await db.query("SELECT id,name FROM staff WHERE active=true AND role='KASIR' LIMIT 1")).rows[0];

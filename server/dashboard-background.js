@@ -1,9 +1,33 @@
 import {Buffer} from 'node:buffer';
 const MAX=5*1024*1024;
 const presets=new Set(['classic','christmas','new-year','lunar-new-year','eid','independence','custom']);
-const defaults={revision:0,mediaId:null,mimeType:null,fileName:null,byteSize:0,opacity:65,brightness:85,preset:'classic'};
-const columns=`revision,media_id AS "mediaId",mime_type AS "mimeType",file_name AS "fileName",byte_size AS "byteSize",opacity,brightness,COALESCE(theme_preset,CASE WHEN media_id IS NULL THEN 'classic' ELSE 'custom' END) AS preset`;
-export const backgroundMetaSQL=`(SELECT to_jsonb(bg) FROM (SELECT ${columns} FROM dashboard_background WHERE singleton) bg)`;
+const defaults={revision:0,mediaId:null,mimeType:null,fileName:null,byteSize:0,opacity:65,brightness:85,preset:'classic',schedules:[],lastActivation:null};
+// The latest due schedule is the authoritative effective setting. Resolve it at
+// database time during the existing metadata query (no cron or extra polling).
+// Each write advances the base revision, and each due schedule advances the
+// effective revision within that generation. This prevents stale sync replies.
+const effectiveSQL=`SELECT b.revision::double precision*100+s.due_count AS revision,
+ b.media_id AS "mediaId",b.mime_type AS "mimeType",b.file_name AS "fileName",b.byte_size AS "byteSize",
+ COALESCE((s.active->>'opacity')::integer,b.opacity) AS opacity,
+ COALESCE((s.active->>'brightness')::integer,b.brightness) AS brightness,
+ COALESCE(s.active->>'preset',b.theme_preset,CASE WHEN b.media_id IS NULL THEN 'classic' ELSE 'custom' END) AS preset,
+ s.future AS schedules,s.active AS "lastActivation"
+ FROM dashboard_background b CROSS JOIN LATERAL (
+ SELECT count(*) FILTER(WHERE (entry->>'activateAt')::timestamptz<=now())::integer AS due_count,
+ (jsonb_agg(entry ORDER BY entry->>'activateAt' DESC) FILTER(WHERE (entry->>'activateAt')::timestamptz<=now()))->0 AS active,
+ COALESCE(jsonb_agg(entry ORDER BY entry->>'activateAt') FILTER(WHERE (entry->>'activateAt')::timestamptz>now()),'[]'::jsonb) AS future
+ FROM jsonb_array_elements(b.theme_schedule) entry) s WHERE b.singleton`;
+export const backgroundMetaSQL=`(SELECT to_jsonb(bg) FROM (${effectiveSQL}) bg)`;
+const futureSchedule=`COALESCE((SELECT jsonb_agg(entry ORDER BY entry->>'activateAt') FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz>now()),'[]'::jsonb)`;
+const latestDue=`(SELECT entry FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz<=now() ORDER BY entry->>'activateAt' DESC LIMIT 1)`;
+// Accept a minute in Asia/Jakarta, regardless of browser/Worker timezone.
+function scheduledInstant(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value))fail('Pilih tanggal dan jam WIB.');
+ const instant=Date.parse(value+':00+07:00');
+ if(!Number.isFinite(instant)||new Date(instant+7*3600000).toISOString().slice(0,16)!==value)fail('Tanggal atau jam tidak valid.');
+ if(instant<=Date.now())fail('Jadwal harus lebih besar dari waktu sekarang.');
+ return new Date(instant).toISOString();
+}
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const json=background=>Response.json({background:background||defaults},{headers:{'Cache-Control':'no-store'}});
 const settings=(opacity,brightness)=>{
@@ -42,16 +66,50 @@ function rangeOf(header,size){
 export async function handleBackground(request,sql,user,admin,b){
  const {pathname:p}=new URL(request.url),m=request.method;
  const query=(q,a=[])=>sql.query(q,a);
- const read=async()=> (await query(`SELECT ${columns} FROM dashboard_background WHERE singleton`))[0]||defaults;
+ const read=async()=> (await query(effectiveSQL))[0]||defaults;
  const audit=action=>sql.query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,action]);
  if(p==='/api/background'&&m==='GET')return json(await read());
+ if(p==='/api/background/schedules'&&m==='POST'){
+  admin();
+  const [opacity,brightness]=settings(b.opacity,b.brightness);
+  if(!presets.has(b.preset)||b.preset==='custom')fail('Pilih salah satu dari enam tema bawaan untuk dijadwalkan.');
+  const activateAt=scheduledInstant(b.localDateTime);
+  const entry={id:crypto.randomUUID(),preset:b.preset,opacity,brightness,activateAt};
+  // Preserve only the latest completed schedule plus future schedules; each
+  // successful mutation is atomic and duplicate minutes cannot race.
+  const [row]=await query(`WITH changed AS (
+   INSERT INTO dashboard_background(singleton,theme_schedule)
+    SELECT true,$1::jsonb WHERE $2::timestamptz>now()
+   ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,
+    theme_schedule=(CASE WHEN ${latestDue} IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(${latestDue}) END)||${futureSchedule}||$1::jsonb
+   WHERE $2::timestamptz>now() AND jsonb_array_length(${futureSchedule})<30
+    AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz=$2::timestamptz)
+   RETURNING revision), logged AS (
+    INSERT INTO audit_log(id,staff_id,action) SELECT gen_random_uuid(),$3,'background.schedule:'||$4::text FROM changed
+   ) SELECT revision FROM changed`,[JSON.stringify([entry]),activateAt,user.id,entry.id]);
+  if(!row)fail('Jadwal sudah ada pada waktu tersebut, sudah lewat, atau batas 30 jadwal tercapai.',409);
+  return json(await read());
+ }
+ const scheduleId=/^\/api\/background\/schedules\/([0-9a-f-]{36})$/i.exec(p)?.[1];
+ if(scheduleId&&m==='DELETE'){
+  admin();
+  const [row]=await query(`WITH changed AS (
+   UPDATE dashboard_background SET revision=revision+1,
+    theme_schedule=COALESCE((SELECT jsonb_agg(entry ORDER BY entry->>'activateAt') FROM jsonb_array_elements(theme_schedule) entry WHERE entry->>'id'<>$1),'[]'::jsonb)
+   WHERE singleton AND EXISTS(SELECT 1 FROM jsonb_array_elements(theme_schedule) entry WHERE entry->>'id'=$1 AND (entry->>'activateAt')::timestamptz>now())
+   RETURNING revision), logged AS (
+    INSERT INTO audit_log(id,staff_id,action) SELECT gen_random_uuid(),$2,'background.schedule.cancel:'||$1 FROM changed
+   ) SELECT revision FROM changed`,[scheduleId,user.id]);
+  if(!row)fail('Jadwal tidak ditemukan atau sudah diterapkan.',404);
+  return json(await read());
+ }
  if(p==='/api/background/upload'&&m==='POST'){
   admin();
   const [opacity,brightness]=settings(Number(request.headers.get('X-Background-Opacity')??65),Number(request.headers.get('X-Background-Brightness')??85));
   const {mime,name,bytes,total}=await readFile(request);
   const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,media_id,mime_type,file_name,byte_size,media_data,opacity,brightness,theme_preset)
-    VALUES(true,$1,$2,$3,$4,$5,$6,$7,'custom') ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,media_id=EXCLUDED.media_id,mime_type=EXCLUDED.mime_type,file_name=EXCLUDED.file_name,byte_size=EXCLUDED.byte_size,media_data=EXCLUDED.media_data,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset='custom' RETURNING ${columns}`,[crypto.randomUUID(),mime,name,total,bytes,opacity,brightness]),audit('background.upload')]);
-  return json(result[0]);
+    VALUES(true,$1,$2,$3,$4,$5,$6,$7,'custom') ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,media_id=EXCLUDED.media_id,mime_type=EXCLUDED.mime_type,file_name=EXCLUDED.file_name,byte_size=EXCLUDED.byte_size,media_data=EXCLUDED.media_data,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset='custom',theme_schedule=${futureSchedule} RETURNING revision`,[crypto.randomUUID(),mime,name,total,bytes,opacity,brightness]),audit('background.upload')]);
+  return json(await read());
  }
  if(p==='/api/background'&&(m==='PUT'||m==='DELETE')){
   admin();
@@ -61,8 +119,8 @@ export async function handleBackground(request,sql,user,admin,b){
   if(preset==='custom'&&!(await read()).mediaId)fail('Pilih file background kustom terlebih dahulu.');
   const clear=m==='DELETE'?',media_id=NULL,mime_type=NULL,file_name=NULL,byte_size=0,media_data=NULL':'';
   const [result]=await sql.transaction([sql.query(`INSERT INTO dashboard_background(singleton,opacity,brightness,theme_preset) VALUES(true,$1,$2,$3)
-   ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset=COALESCE(EXCLUDED.theme_preset,dashboard_background.theme_preset)${clear} RETURNING ${columns}`,[opacity,brightness,preset]),audit(m==='DELETE'?'background.reset':'background.settings')]);
-  return json(result[0]);
+   ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,opacity=EXCLUDED.opacity,brightness=EXCLUDED.brightness,theme_preset=COALESCE(EXCLUDED.theme_preset,${latestDue}->>'preset',dashboard_background.theme_preset),theme_schedule=${futureSchedule}${clear} RETURNING revision`,[opacity,brightness,preset]),audit(m==='DELETE'?'background.reset':'background.settings')]);
+  return json(await read());
  }
  const id=/^\/api\/background\/media\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i.exec(p)?.[1];
  if(id&&['GET','HEAD'].includes(m)){
