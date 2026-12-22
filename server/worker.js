@@ -1,5 +1,5 @@
 import {handleBackground,backgroundMetaSQL} from './dashboard-background.js';
-import {cleanupScopes,inventoryTables,scopeCount,scopeDelete} from './data-maintenance.js';
+import {cleanupScopes,inventoryTables,inventoryQuery,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
 import {buildOtpAuthUri} from '../public/otp-export.js';
 import { validLeaveDates } from '../public/leave-rules.js';
@@ -239,9 +239,11 @@ export async function api(request,env,sql){
   admin();const beforeDate=url.searchParams.get('before'),todayWib=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
   if(!validLeaveDates(beforeDate,beforeDate)||beforeDate>todayWib)fail('Pilih batas tanggal tidak melewati hari ini.');
   const entries=Object.entries(cleanupScopes),other=inventoryTables.filter(t=>!entries.some(([,scope])=>scope.table===t));
-  const results=await sql.transaction([...entries.map(([,scope])=>sql.query(scopeCount(scope),scope.date?[beforeDate]:[])),...other.map(t=>sql.query(`SELECT count(*)::integer AS total FROM ${t}`)),sql.query('SELECT count(*)::integer AS total FROM staff WHERE archived_at IS NOT NULL')],{readOnly:true});
-  return json({before:beforeDate,scopes:entries.map(([id,scope],i)=>({id,table:scope.table,...results[i][0]})),
-    inventory:other.map((table,i)=>({table,total:results[entries.length+i][0].total})),archivedStaff:results.at(-1)[0].total});
+  // One consistent database snapshot instead of many sequential network round trips.
+  const auditBefore=new Date().toISOString();
+  const rows=await query(inventoryQuery(),[beforeDate,auditBefore]),byId=new Map(rows.map(row=>[row.id,row]));
+  return json({before:beforeDate,auditBefore,scopes:entries.map(([id,scope])=>({id,table:scope.table,total:byId.get(id).total,eligible:byId.get(id).eligible})),
+    inventory:other.map(table=>({table,total:byId.get(table).total})),archivedStaff:byId.get('archived-staff').total});
  }
  if(/^\/api\/data-management\/[^/]+$/.test(p)&&m==='DELETE'){
   admin();const id=p.split('/').at(-1),scope=Object.hasOwn(cleanupScopes,id)?cleanupScopes[id]:null;
@@ -249,7 +251,8 @@ export async function api(request,env,sql){
   const todayWib=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
   if(scope.date&&(!validLeaveDates(b.before,b.before)||b.before>todayWib))fail('Pilih batas tanggal tidak melewati hari ini.');
   if(b.confirm!==true||!Number.isSafeInteger(b.expected)||b.expected<1)fail('Perlu konfirmasi dan jumlah data terbaru.');
-  const params=[...(scope.date?[b.before]:[]),b.expected,user.id,'maintenance.deleted:'+id];
+  if(scope.snapshot&&(typeof b.auditBefore!=='string'||!Number.isFinite(Date.parse(b.auditBefore))||Date.parse(b.auditBefore)>new Date().getTime()))fail('Muat ulang jumlah log sebelum menghapus.');
+  const params=[...(scope.date?[b.before]:scope.snapshot?[b.auditBefore]:[]),b.expected,user.id,'maintenance.deleted:'+id];
   const [result]=await query(scopeDelete(scope),params);
   if(result.expected!==b.expected)fail('Jumlah data berubah. Periksa ulang jumlah sebelum menghapus.',409);
   return json({ok:true,deleted:result.deleted});
@@ -400,14 +403,14 @@ export async function api(request,env,sql){
   const accounts=b.accounts.map(a=>{if(!uuid(a.id)||!uuid(a.category_id))fail('Nama staff dan kategori wajib dipilih pada semua akun.');const label=str(a.label),issuer=a.issuer?str(a.issuer):'',secret=str(a.secret,512).toUpperCase().replace(/[\s=\-]/g,'');decode32(secret);const algorithm=a.algorithm||'SHA-1',digits=Number(a.digits||6),period=Number(a.period||30);if(!['SHA-1','SHA-256','SHA-512'].includes(algorithm)||![6,8].includes(digits)||!Number.isInteger(period)||period<15||period>120)fail('Parameter OTP tidak valid.');return {...a,...recipient(a.owner_id),label,issuer,secret,algorithm,digits,period};});
   if(new Set(accounts.map(a=>a.id)).size!==accounts.length)fail('ID akun tidak boleh berulang.');
   const ownerIds=[...new Set(accounts.map(a=>a.owner_id).filter(Boolean))],categoryIds=[...new Set(accounts.map(a=>a.category_id))];
-  const [owners,categories]=await sql.transaction([sql.query('SELECT id FROM staff WHERE active=true AND id=ANY($1::uuid[])',[ownerIds]),sql.query('SELECT id FROM categories WHERE deleted_at IS NULL AND id=ANY($1::uuid[])',[categoryIds])]);
+  const [owners,categories]=await sql.transaction([sql.query('SELECT id FROM staff WHERE active=true AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))',[JSON.stringify(ownerIds)]),sql.query('SELECT id FROM categories WHERE deleted_at IS NULL AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))',[JSON.stringify(categoryIds)])]);
   if(owners.length!==ownerIds.length||categories.length!==categoryIds.length)fail('Staff atau kategori tidak tersedia.');
   const queries=[];for(const a of accounts)queries.push(sql.query('INSERT INTO otp_accounts(id,label,issuer,owner_id,category_id,secret_encrypted,algorithm,digits,period,audience) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING',[a.id,a.label,a.issuer,a.owner_id,a.category_id,await encrypt(a.secret,env.OTP_ENCRYPTION_KEY),a.algorithm,a.digits,a.period,a.audience]));
   queries.push(sql.query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,'otp.imported:'+accounts.length]));await sql.transaction(queries);return json({ok:true,imported:accounts.length});
  }
  if(p==='/api/accounts/export'&&m==='POST'){
   admin();if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>200||!b.ids.every(uuid))fail('Pilih 1–200 akun OTP yang valid per permintaan.');
-  const ids=[...new Set(b.ids)],rows=await query("SELECT a.*,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND a.id=ANY($1::uuid[]) ORDER BY a.label",[ids]);
+  const ids=[...new Set(b.ids)],rows=await query("SELECT a.*,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND a.id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb)) ORDER BY a.label",[JSON.stringify(ids)]);
   if(rows.length!==ids.length)fail('Sebagian akun OTP tidak ditemukan atau sudah dinonaktifkan. Muat ulang daftar.',404);
   const accounts=[];for(const row of rows){const secret=await decryptStoredSecret(row.secret_encrypted,env);accounts.push({id:row.id,label:row.label,owner_name:row.owner_name,issuer:row.issuer,digits:row.digits,period:row.period,uri:buildOtpAuthUri(row,secret)});}
   await audit(user,'otp.exported:'+ids.join(','));return json({accounts});
@@ -419,8 +422,15 @@ export async function api(request,env,sql){
    if(!Array.isArray(b.ids)||b.ids.length>200||b.ids.some(id=>!uuid(id)))fail('Pilih maksimal 200 akun OTP yang valid.');
    ids=[...new Set(b.ids)];
   }
-  const rows=ids?.length===0?[]:await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true'+(ids?' AND id=ANY($1::uuid[])':'')+' ORDER BY label',ids?[ids]:[]);
-  const now=Date.now(),codes=await Promise.all(rows.map(async row=>isLegacySecret(row.secret_encrypted)&&!env.LEGACY_OTP_ENCRYPTION_KEY?{id:row.id,code:'',expiresAt:0,blocked:'legacy-key-required'}:({id:row.id,code:await totp(await decryptStoredSecret(row.secret_encrypted,env),{...row,time:now}),expiresAt:(Math.floor(now/1000/row.period)+1)*row.period*1000})));
+  const rows=ids?.length===0?[]:await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true'+(ids?' AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))':'')+' ORDER BY label',ids?[JSON.stringify(ids)]:[]);
+  const now=Date.now(),codes=await Promise.all(rows.map(async row=>{
+   const blocked=reason=>({id:row.id,code:'',expiresAt:0,blocked:reason});
+   if(isLegacySecret(row.secret_encrypted)&&!env.LEGACY_OTP_ENCRYPTION_KEY)return blocked('legacy-key-required');
+   if(!isLegacySecret(row.secret_encrypted)&&!env.OTP_ENCRYPTION_KEY)return blocked('key-required');
+   // A wrong key or corrupt account must not prevent valid accounts from displaying.
+   try{return {id:row.id,code:await totp(await decryptStoredSecret(row.secret_encrypted,env),{...row,time:now}),expiresAt:(Math.floor(now/1000/row.period)+1)*row.period*1000};}
+   catch{return blocked('decrypt-failed');}
+  }));
   return json({codes,serverTime:now});
  }
  if((p==='/api/recap'&&m==='DELETE')||(/^\/api\/recap\/[^/]+$/.test(p)&&m==='DELETE')){
@@ -614,3 +624,4 @@ export default {async fetch(request,env){
   if(database)try{await database.close();}catch{console.error('database_close_error');}
  }
 }};
+

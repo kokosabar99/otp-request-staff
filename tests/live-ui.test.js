@@ -243,3 +243,24 @@ test('background menu ignores visibility overrides for ordinary staff and retain
  assert(vm.runInContext("canUseMenu('background','CS LINE')",ctx));
  assert(vm.runInContext("canUseMenu('background','KAPTEN KASIR')",ctx));
 });
+
+test('recap is view-only and data management provides both detail deletion entrypoints',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();recap=[{id:'r1',work_date:today(),staff_id:state.user.id,clock_in:new Date().toISOString(),late_minutes:0}];page='recap';`,ctx);
+ const recap=vm.runInContext('recapPage()',ctx);
+ assert(!recap.includes('delete-recap'));
+ assert(recap.includes('Export CSV'));
+ vm.runInContext(`page='data-management';dataManagementView={userId:state.user.id,before:today(),data:{scopes:[{id:'requests',total:4,eligible:3},{id:'recap',total:7,eligible:4},{id:'audit',total:3,eligible:2}],inventory:[],archivedStaff:0}};`,ctx);
+ const html=vm.runInContext('dataManagementPage()',ctx);
+ assert(html.includes('data-requests'));
+ assert(html.includes('data-recap'));
+ assert(html.includes('Dipertahankan'));
+ assert(html.includes('termasuk hari ini'));
+});
+test('manager OTP shows a specific safe diagnostic instead of indefinite loading',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();managerUser=state.user.id;managerCodes.set('a1',{blocked:'decrypt-failed',expiresAt:0});`,ctx);
+ const html=vm.runInContext("managerOtp('a1')",ctx);
+ assert(html.includes('Kunci enkripsi tidak cocok'));
+ assert(!html.includes('Memuat kode terbaru'));
+});

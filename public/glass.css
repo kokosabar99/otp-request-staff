@@ -506,3 +506,62 @@
 .background-preview-card>.tiny{margin:12px 0 0}
 @media(max-width:850px){.background-settings-grid{grid-template-columns:1fr}.background-settings{padding:18px}}
 @media(prefers-reduced-motion:reduce){.background-media-layer video{animation:none}}
+
+/* Compact workspace: centered desktop frame matching the approved smaller layout.
+   Keep responsive mobile behavior and full text contrast; no page-wide zoom. */
+@media(min-width:1201px){
+ :root[data-theme]{--compact-width:clamp(1120px,76vw,1440px);--radius:18px}
+ :root[data-theme] body{font-size:12px;line-height:1.45}
+ :root[data-theme] :is(main,.app-chrome .header-inner,.app-chrome .nav){
+  width:100%;max-width:var(--compact-width);margin-inline:auto;padding-inline:16px;
+ }
+ :root[data-theme] main{padding-top:22px;padding-bottom:24px}
+ :root[data-theme] .app-chrome .header-inner{height:44px;gap:12px}
+ :root[data-theme] .app-chrome .header-identity{gap:12px}
+ :root[data-theme] .app-chrome .brand-logo{width:29px;height:29px}
+ :root[data-theme] .app-chrome .brand-title{font-size:14px}
+ :root[data-theme] .app-chrome .brand-sub{font-size:7px;letter-spacing:1px}
+ :root[data-theme] .app-chrome .header-clock{gap:8px}
+ :root[data-theme] .app-chrome .header-clock > svg{width:28px;height:28px;padding:6px}
+ :root[data-theme] .app-chrome .header-clock strong{font-size:15px}
+ :root[data-theme] .app-chrome .header-clock small{font-size:10px}
+ :root[data-theme] .app-chrome .header-right{gap:8px}
+ :root[data-theme] .app-chrome .header-right .icon-btn{width:29px;height:29px;padding:6px}
+ :root[data-theme] .app-chrome .user-info strong{font-size:10px}
+ :root[data-theme] .app-chrome .user-info span{font-size:9px}
+ :root[data-theme] .nav-wrap{padding-block:2px}
+ :root[data-theme] .nav{gap:5px;padding-block:4px}
+ :root[data-theme] .nav button{font-size:10px;padding:7px 8px;gap:6px}
+ :root[data-theme] .nav button svg{width:14px;height:14px;flex-shrink:0}
+ :root[data-theme] .page-head{padding:21px 22px;margin-bottom:18px;border-radius:20px}
+ :root[data-theme] .page-head h1{font-size:28px;line-height:1.18}
+ :root[data-theme] .page-sub{font-size:12px;line-height:1.45}
+ :root[data-theme] .eyebrow{font-size:9px;letter-spacing:.8px}
+ :root[data-theme] .metrics{gap:13px;margin-bottom:18px}
+ :root[data-theme] .metric{padding:15px 16px;min-height:104px}
+ :root[data-theme] .metric-label{font-size:11px}
+ :root[data-theme] .metric-value{font-size:28px;line-height:1.2}
+ :root[data-theme] .metric-note{font-size:10px}
+ :root[data-theme] .metric-icon{width:32px;height:32px}
+ :root[data-theme] .card-head{padding:14px 15px;gap:8px}
+ :root[data-theme] .card-body{padding:14px 15px}
+ :root[data-theme] :is(.card-head h3,.section-title h3){font-size:13px}
+ :root[data-theme] :is(.tiny,.card-head small,.card-foot,.legend,.time,.account small,.empty,.info-box,.table-scroll-hint,.otp-time-label){font-size:11px}
+ :root[data-theme] :is(th,.table-wrap thead th,.control-center-table thead th){padding:10px 12px;font-size:10px}
+ :root[data-theme] :is(td,td strong){font-size:12px}
+ :root[data-theme] td{padding:9px 12px}
+ :root[data-theme] .btn{font-size:11px;padding:8px 11px}
+ :root[data-theme] .btn.small{font-size:10px;padding:6px 9px}
+ :root[data-theme] .pill{font-size:10px;padding:2px 6px}
+ :root[data-theme] .field label{font-size:11px}
+ :root[data-theme] .quick-action{font-size:11px}
+ :root[data-theme] .dashboard-grid{gap:14px}
+ :root[data-theme] .attendance-leave-card .card-head{padding:15px}
+ :root[data-theme] .attendance-leave-card .empty{padding:14px}
+}
+/* Reduce compositing expense: gradients retain the glass look without blurring
+   many independent cards; opaque table headers and backgrounds stay legible. */
+:root[data-theme] :is(.page-head,.metric){backdrop-filter:none;-webkit-backdrop-filter:none}
+:root[data-theme] .app-chrome{backdrop-filter:blur(9px) saturate(115%);-webkit-backdrop-filter:blur(9px) saturate(115%)}
+:root[data-theme] .cleanup-row-actions{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+:root[data-theme] .data-cleanup-controls .actions .btn{white-space:nowrap}

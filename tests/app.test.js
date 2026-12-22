@@ -360,6 +360,18 @@ test('free-plan live-codes accepts targeted account IDs only and rejects unautho
  await assert.rejects(call('/accounts/live-codes','POST',{ids:Array(201).fill(a.id)}),e=>e.status===400);
  await assert.rejects(call('/accounts/live-codes','POST',{ids:[a.id]},acl.users[0].cookie),e=>e.status===403);
 });
+test('a broken encrypted OTP cannot suppress valid codes in a targeted batch',async()=>{
+ const good=(await db.query('SELECT id,category_id FROM otp_accounts WHERE active=true ORDER BY id LIMIT 1')).rows[0];
+ const invalid=crypto.randomUUID();
+ await db.query('INSERT INTO otp_accounts(id,label,category_id,secret_encrypted,active) VALUES($1,$2,$3,$4,true)',[invalid,'Broken fixture',good.category_id,'invalid-encryption']);
+ try{
+  const {codes}=await(await call('/accounts/live-codes','POST',{ids:[good.id,invalid]})).json();
+  assert.match(codes.find(row=>row.id===good.id).code,/^\d{6,8}$/);
+  assert.equal(codes.find(row=>row.id===invalid).blocked,'decrypt-failed');
+  assert.equal(codes.find(row=>row.id===invalid).code,'');
+  assert(!JSON.stringify(codes).includes('invalid-encryption'));
+ }finally{await db.query('DELETE FROM otp_accounts WHERE id=$1',[invalid]);}
+});
 test('permanent attendance deletion is manager-only and range-scoped',async()=>{
  const ids=[crypto.randomUUID(),crypto.randomUUID(),crypto.randomUUID()],shift=(await db.query('SELECT id FROM shifts LIMIT 1')).rows[0].id;
  const staff=(await db.query("SELECT id FROM staff WHERE username LIKE 'queue-user-%' LIMIT 1")).rows[0].id;
@@ -789,9 +801,10 @@ test('maintenance preview is manager-only; permanent purge respects cutoff, coun
  await db.query("INSERT INTO login_limits(key,window_start) VALUES('stale-maintenance-fixture','2019-01-01')");
  const preview=async()=>await(await call('/data-management?before='+before,'GET',null,manager)).json();
  await assert.rejects(call('/data-management?before='+before,'GET',null,cashier),/Akses khusus/);
+ const freshAudit=crypto.randomUUID();await db.query("INSERT INTO audit_log(id,staff_id,action,created_at) VALUES($1,$2,'general.fixture',now())",[freshAudit,member.id]);
  const first=await preview();assert.equal(first.scopes.length,9);assert.equal(first.inventory.length,6);
  const eligible=(data,id)=>data.scopes.find(s=>s.id===id).eligible;
- const del=async id=>await(await call('/data-management/'+id,'DELETE',{before,confirm:true,expected:eligible(await preview(),id)},manager)).json();
+ const del=async id=>{const fresh=await preview();return await(await call('/data-management/'+id,'DELETE',{before,confirm:true,expected:eligible(fresh,id),auditBefore:fresh.auditBefore},manager)).json();};
  assert(eligible(first,'requests')>=1);assert(eligible(first,'recap')>=1);
  await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:false,expected:eligible(first,'requests')},manager),/konfirmasi/);
  await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:true,expected:eligible(first,'requests')+1},manager),/Jumlah data berubah/);
@@ -801,6 +814,7 @@ test('maintenance preview is manager-only; permanent purge respects cutoff, coun
  // Referenced marker is never eligible while its request exists.
  const auditBefore=eligible(first,'audit');assert(auditBefore>=0);
  if(auditBefore>0)await del('audit');
+ assert.equal((await db.query('SELECT id FROM audit_log WHERE id=$1',[freshAudit])).rows.length,0);
  assert.equal((await db.query('SELECT id FROM audit_log WHERE id=$1',[oldAudit])).rows.length,1);
  assert((await del('requests')).deleted>=1);
  assert.equal((await db.query('SELECT id FROM otp_requests WHERE id=$1',[oldReq])).rows.length,0);
