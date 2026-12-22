@@ -96,6 +96,7 @@ test('repeated Clock In for the same shift work date is idempotent even outside 
  const before=(await db.query('SELECT * FROM attendance WHERE staff_id=$1 AND work_date=$2',[member.id,date])).rows[0];
  const result=await(await call('/attendance','POST',{action:'in'},memberCookie)).json();
  assert.equal(result.alreadyClockedIn,true);
+ assert.equal(result.attendance.id,before.id);assert.equal(new Date(result.attendance.clock_in).getTime(),new Date(before.clock_in).getTime());
  const after=(await db.query('SELECT * FROM attendance WHERE staff_id=$1 AND work_date=$2',[member.id,date])).rows;
  assert.equal(after.length,1);assert.equal(after[0].id,before.id);assert.equal(String(after[0].clock_in),String(before.clock_in));
 });
@@ -347,9 +348,10 @@ test('free-plan state and request sync return unchanged versions without repeate
  try{const updated=await(await call('/state?accountsVersion='+first.accountsVersion)).json();assert.notEqual(updated.accountsVersion,first.accountsVersion);assert(updated.accounts.some(a=>a.id===target.id&&a.label.endsWith(' test version')));}
  finally{await db.query('UPDATE otp_accounts SET label=$1 WHERE id=$2',[target.label,target.id]);}
  const list=await(await call('/requests/sync')).json();assert.match(list.version,/^[a-f0-9]{32}$/);assert(Array.isArray(list.requests));
- const unchanged=await(await call('/requests/sync?version='+list.version)).json();assert.deepEqual(unchanged,{version:list.version,unchanged:true});
+ const unchanged=await(await call('/requests/sync?version='+list.version)).json();assert.equal(unchanged.version,list.version);assert.equal(unchanged.unchanged,true);assert(Number.isFinite(unchanged.serverTime));assert(!Object.hasOwn(unchanged,'attendance'));
  const staffRead=await(await call('/requests/sync?version='+list.version,'GET',null,acl.users[0].cookie)).json();
  assert(Array.isArray(staffRead.requests));assert(staffRead.requests.every(r=>r.staff_id===acl.users[0].id));
+ assert(Array.isArray(staffRead.attendance));assert(staffRead.attendance.every(r=>r.staff_id===acl.users[0].id));
 });
 test('free-plan live-codes accepts targeted account IDs only and rejects unauthorized and unbounded calls',async()=>{
  const [a,b]= (await db.query('SELECT id FROM otp_accounts WHERE active=true ORDER BY id LIMIT 2')).rows;
@@ -404,8 +406,14 @@ test('Clock In stores the exact timestamp used for ON TIME/late, and old toleran
  await db.query('UPDATE staff SET shift_id=$1 WHERE id=$2',[shift.id,owner.id]);
  try{for(const [time,late] of [['07:45:00.000',0],['07:45:59.999',0],['07:46:00.000',1],['07:46:01.000',1]]){
   const now=NativeDate.parse(day+'T'+time+'+07:00');class Clock extends NativeDate{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}globalThis.Date=Clock;
-  await db.query('DELETE FROM attendance WHERE staff_id=$1',[owner.id]);await call('/attendance','POST',{action:'in'});
+  await db.query('DELETE FROM attendance WHERE staff_id=$1',[owner.id]);
+  const beforeSync=await(await call('/requests/sync')).json();
+  const result=await(await call('/attendance','POST',{action:'in'})).json();
   const row=(await db.query('SELECT * FROM attendance WHERE staff_id=$1',[owner.id])).rows[0];assert.equal(row.late_minutes,late);assert.equal(new NativeDate(row.clock_in).getTime(),now);
+  assert.equal(result.attendance.id,row.id);assert.equal(new NativeDate(result.attendance.clock_in).getTime(),now);assert.equal(result.attendance.late_minutes,late);assert.equal(result.alreadyClockedIn,false);
+  const synced=await(await call('/requests/sync?version='+beforeSync.version)).json();
+  assert.notEqual(synced.version,beforeSync.version);assert(synced.attendance.some(a=>a.id===row.id&&a.late_minutes===late));
+  const staffSync=await(await call('/requests/sync','GET',null,acl.users[0].cookie)).json();assert(!staffSync.attendance.some(a=>a.staff_id===owner.id));
  }}finally{globalThis.Date=NativeDate;await db.query('UPDATE staff SET shift_id=$1 WHERE id=$2',[originalShift,owner.id]);}
 });
 test('QR export returns only selected active accounts to managers and retains authenticator parameters',async()=>{

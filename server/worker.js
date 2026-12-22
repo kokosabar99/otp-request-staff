@@ -379,9 +379,14 @@ export async function api(request,env,sql){
   const now=new Date(),w=shiftWindow(shift,now);
   if(b.action==='in'){
    const leave=await query("SELECT id FROM staff_leaves WHERE staff_id=$1 AND cancelled_at IS NULL AND (now() AT TIME ZONE 'Asia/Jakarta')::date BETWEEN start_date AND end_date",[user.id]);if(leave.length)fail('Anda sedang cuti. Clock In tersedia kembali setelah periode cuti selesai.',403);
-   if((await query('SELECT id FROM attendance WHERE staff_id=$1 AND shift_id=$2 AND work_date=$3',[user.id,shift.id,w.date])).length)return json({ok:true,alreadyClockedIn:true});
+   const [existing]=await query('SELECT * FROM attendance WHERE staff_id=$1 AND shift_id=$2 AND work_date=$3',[user.id,shift.id,w.date]);
+   if(existing)return json({ok:true,alreadyClockedIn:true,attendance:existing,serverTime:new Date().getTime()});
    if(now<w.startAt-3600000||now>w.endAt)fail('Clock In dibuka 60 menit sebelum shift hingga akhir shift.');
-   await query('INSERT INTO attendance(id,staff_id,shift_id,work_date,late_minutes,clock_in) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(staff_id,work_date) DO NOTHING',[crypto.randomUUID(),user.id,shift.id,w.date,w.late,now.toISOString()]);
+   const [inserted]=await query('INSERT INTO attendance(id,staff_id,shift_id,work_date,late_minutes,clock_in) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(staff_id,work_date) DO NOTHING RETURNING *',[crypto.randomUUID(),user.id,shift.id,w.date,w.late,now.toISOString()]);
+   // A concurrent Clock In may have won the unique staff/day constraint. Return the stored row, never a fabricated timestamp.
+   const attendance=inserted||(await query('SELECT * FROM attendance WHERE staff_id=$1 AND work_date=$2',[user.id,w.date]))[0];
+   if(!attendance)fail('Belum dapat memastikan Clock In. Silakan coba lagi.',409);
+   return json({ok:true,alreadyClockedIn:!inserted,attendance,serverTime:new Date().getTime()});
   }else if(b.action==='out'){
    const r=await query("UPDATE attendance SET clock_out=now() WHERE staff_id=$1 AND clock_out IS NULL AND clock_in>now()-interval '24 hours' RETURNING id",[user.id]);if(!r.length)fail('Tidak ada Clock In aktif.');
   }else fail('Aksi tidak valid.');return json({ok:true});
@@ -539,14 +544,18 @@ export async function api(request,env,sql){
  ), lock_rows AS (
   SELECT account_id,max(expires_at) AS expires_at FROM otp_requests
   WHERE NOT $2::boolean AND staff_id=$1 AND requester_hidden_at IS NOT NULL AND expires_at>now() GROUP BY account_id
+ ), attendance_rows AS (
+  SELECT id,staff_id,shift_id,work_date,clock_in,clock_out,late_minutes FROM attendance
+  WHERE work_date >= (now() AT TIME ZONE 'Asia/Jakarta')::date-1 AND ($2::boolean OR staff_id=$1)
  ), packed AS (
   SELECT jsonb_build_object('requests',COALESCE((SELECT jsonb_agg(to_jsonb(r) ORDER BY created_at DESC,id DESC) FROM request_rows r),'[]'::jsonb),
+   'attendance',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY clock_in DESC,id DESC) FROM attendance_rows a),'[]'::jsonb),
    'hiddenRequestLocks',COALESCE((SELECT jsonb_agg(to_jsonb(l) ORDER BY account_id) FROM lock_rows l),'[]'::jsonb),
    'background',${backgroundMetaSQL},
    'autoApprove',CASE WHEN $2::boolean THEN COALESCE((SELECT otp_auto_approve_by IS NOT NULL FROM app_setup WHERE singleton),false) ELSE false END) AS payload
  ), versioned AS (SELECT payload,md5(payload::text) AS version FROM packed)
  SELECT version,CASE WHEN version=$3::text THEN NULL ELSE payload END AS payload FROM versioned`,[user.id,isManager,clientVersion]);
- return json(result.payload===null?{version:result.version,unchanged:true}:{version:result.version,...result.payload});
+ return json(result.payload===null?{version:result.version,unchanged:true,serverTime:new Date().getTime()}:{version:result.version,...result.payload,serverTime:new Date().getTime()});
  }
  if(/^\/api\/requests\/[^/]+\/hide$/.test(p)&&m==='POST'){
   const id=p.split('/')[3];if(!uuid(id))fail('ID tidak valid.');

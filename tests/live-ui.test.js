@@ -187,9 +187,12 @@ test('Kumpulan PK copies only the note body and enables PK for Kasir only when s
 
 
 test('free-plan polling adapts to active requests, managers and hidden staff tabs',async()=>{
- const ctx=await context();
+ let now=Date.parse('2026-12-23T10:00:00+07:00');class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
  vm.runInContext("state=demoSeed();normalizeDemo();demo=false;state.requests=[];page='dashboard';",ctx);
  assert.equal(vm.runInContext('requestPollDelay()',ctx),12000);
+ now=Date.parse('2026-12-23T07:00:00+07:00');assert.equal(vm.runInContext('requestPollDelay()',ctx),6000);
+ now=Date.parse('2026-12-23T10:00:00+07:00');
  assert.equal(vm.runInContext('fullPollDelay()',ctx),180000);
  vm.runInContext("document.hidden=true",ctx);assert.equal(vm.runInContext('requestPollDelay()',ctx),25000);assert.equal(vm.runInContext('fullPollDelay()',ctx),Infinity);
  vm.runInContext("state.user=state.staff.find(x=>x.role==='CS LC');page='request';",ctx);
@@ -405,4 +408,68 @@ test('toast expires after four seconds, restarts for a new notification and clea
  assert.equal(vm.runInContext('node.classList.has("show")',ctx),false);
  assert.equal(vm.runInContext('node.textContent',ctx),'');
  assert.equal(vm.runInContext('timers.size',ctx),0);
+});
+
+test('Clock In uses the saved server row immediately, despite clock skew and an older poll response',async()=>{
+ const now=Date.parse('2026-12-23T07:44:58+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`
+ state=demoSeed();normalizeDemo();state.user=state.staff[2];state.attendance=[];state.requests=[];page='attendance';demo=false;
+ globalThis.savedRow={id:'stored-clock-in',staff_id:state.user.id,shift_id:'pagi',work_date:'2026-12-23',clock_in:'2026-12-23T07:45:00+07:00',clock_out:null,late_minutes:0};
+ globalThis.calls=[];globalThis.html='';globalThis.messages=[];globalThis.resolvePoll=null;
+ document.querySelector=()=>null;document.activeElement={};
+ renderPage=()=>{html=attendancePage()};toast=t=>messages.push(t);
+ api=async(path,method,body)=>{calls.push(path);
+  if(path.startsWith('/requests/sync'))return new Promise(resolve=>{resolvePoll=resolve;});
+  if(path==='/attendance'&&method==='POST')return {ok:true,attendance:savedRow,serverTime:Date.parse(savedRow.clock_in)};
+  throw Error('Unexpected full refresh');
+ };
+ globalThis.pendingPoll=refreshRequests();
+ `,ctx);
+ await vm.runInContext('directClockIn()',ctx);
+ assert.equal(vm.runInContext('state.attendance[0].id',ctx),'stored-clock-in');
+ assert.match(vm.runInContext('html',ctx),/Clock In 07:45:00 WIB/);
+ assert.match(vm.runInContext('html',ctx),/data-action="clock-in" disabled[^>]*>/);
+ assert.match(vm.runInContext('html',ctx),/Sudah Clock In/);
+ assert.match(vm.runInContext('html',ctx),/ON TIME/);
+ assert.equal(vm.runInContext('calls.join(",")',ctx),'/requests/sync,/attendance');
+ vm.runInContext("resolvePoll({version:'old',attendance:[],requests:[],hiddenRequestLocks:[],autoApprove:false});",ctx);
+ await vm.runInContext('pendingPoll',ctx);
+ assert.equal(vm.runInContext('state.attendance.length',ctx),1);
+ await vm.runInContext('directClockIn()',ctx);
+ assert.equal(vm.runInContext('calls.length',ctx),2);
+ vm.runInContext("state.attendance=[];api=async()=>{throw Error('Database menolak Clock In')};",ctx);
+ await assert.rejects(vm.runInContext('directClockIn()',ctx),/Database menolak Clock In/);
+ assert.equal(vm.runInContext('state.attendance.length',ctx),0);
+ assert.match(vm.runInContext('html',ctx),/Clock In sekarang/);
+ assert.equal(vm.runInContext('clockInBusy',ctx),false);
+});
+
+test('existing request sync updates another staff Clock In on the manager dashboard without full refresh',async()=>{
+ const now=Date.parse('2026-12-23T07:45:00+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`
+ state=demoSeed();normalizeDemo();demo=false;page='dashboard';state.attendance=[];state.requests=[];
+ globalThis.draws=0;globalThis.markup='';globalThis.calls=[];
+ document.querySelector=()=>null;document.activeElement={};
+ renderPage=()=>{draws++;markup=page==='dashboard'?dashboard():attendancePage()};
+ globalThis.newRow={id:'remote-clock-in',staff_id:'s2',shift_id:'pagi',work_date:'2026-12-23',clock_in:'2026-12-23T07:44:59+07:00',clock_out:null,late_minutes:0};
+ api=async(path)=>{calls.push(path);return {version:'updated',attendance:[newRow],requests:[],hiddenRequestLocks:[],autoApprove:false,serverTime:Date.now()}};
+ `,ctx);
+ await vm.runInContext('refreshRequests()',ctx);
+ assert.match(vm.runInContext('markup',ctx),/1 \/ 10 hadir/);
+ assert.match(vm.runInContext('markup',ctx),/07:44:59/);
+ assert.match(vm.runInContext('markup',ctx),/ON TIME/);
+ assert.equal(vm.runInContext('draws',ctx),1);
+ assert.equal(vm.runInContext('calls.join(",")',ctx),'/requests/sync');
+ vm.runInContext("api=async()=>({version:'updated',unchanged:true,serverTime:Date.now()})",ctx);
+ await vm.runInContext('refreshRequests()',ctx);
+ assert.equal(vm.runInContext('draws',ctx),1);
+ vm.runInContext("state.user=state.staff[2];state.attendance=[];page='attendance';api=async()=>({version:'updated',attendance:[newRow],requests:[],hiddenRequestLocks:[],autoApprove:false,serverTime:Date.now()});",ctx);
+ assert.equal(vm.runInContext('requestPollDelay()',ctx),15000);
+ await vm.runInContext('refreshRequests()',ctx);
+ assert.match(vm.runInContext('markup',ctx),/Sudah Clock In/);
+ assert.equal(vm.runInContext('requestPollDelay()',ctx),Infinity);
 });
