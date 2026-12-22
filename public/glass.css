@@ -625,3 +625,43 @@
 @media(max-width:360px){
  :root[data-theme] .app-chrome .header-right .icon-btn{width:38px;height:38px;min-width:38px}
 }
+
+/* Welcome panel: full staff name and local WIB time, no clock in the header. */
+:root[data-theme] .page-head.workspace-greeting{
+ display:grid;grid-template-columns:minmax(0,1fr) minmax(0,max-content);
+ grid-template-areas:"welcome clock" "subtitle clock";
+ align-items:center;column-gap:clamp(12px,2vw,28px);row-gap:5px;
+}
+:root[data-theme] .workspace-greeting-copy{grid-area:welcome;min-width:0}
+:root[data-theme] .workspace-greeting-copy h1{margin-bottom:0;overflow-wrap:anywhere}
+:root[data-theme] .workspace-staff-name{font-weight:800}
+:root[data-theme] .workspace-greeting>.page-sub{grid-area:subtitle;margin:0}
+:root[data-theme] .workspace-clock{
+ grid-area:clock;justify-self:end;min-width:0;text-align:right;
+ border-left:1px solid var(--line);padding-left:clamp(10px,1.7vw,24px);
+}
+:root[data-theme] .workspace-clock-date{color:var(--muted);font-size:12px;font-weight:650;line-height:1.35}
+:root[data-theme] .workspace-clock-time{
+ display:flex;justify-content:flex-end;align-items:center;gap:7px;
+ color:var(--ink);font-size:clamp(21px,2.2vw,30px);font-weight:800;
+ line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:3px;
+}
+:root[data-theme] .workspace-clock-zone{
+ font-size:10px;font-weight:750;letter-spacing:.03em;color:var(--gold);
+ background:var(--goldbg);border-radius:5px;padding:3px 5px;
+}
+@media(max-width:760px){
+ :root[data-theme] .page-head.workspace-greeting{
+  grid-template-columns:minmax(0,1fr) minmax(0,118px);
+  grid-template-areas:"welcome clock" "subtitle subtitle";gap:9px 10px;
+ }
+ :root[data-theme] .workspace-greeting-copy h1{font-size:clamp(17px,4.8vw,23px);line-height:1.25}
+ :root[data-theme] .workspace-clock{padding-left:9px}
+ :root[data-theme] .workspace-clock-date{font-size:10px}
+ :root[data-theme] .workspace-clock-time{font-size:17px;gap:4px}
+ :root[data-theme] .workspace-clock-zone{font-size:8px;padding:2px 3px}
+}
+@media(max-width:340px){
+ :root[data-theme] .page-head.workspace-greeting{grid-template-columns:minmax(0,1fr);grid-template-areas:"welcome" "clock" "subtitle"}
+ :root[data-theme] .workspace-clock{border-left:0;padding-left:0}
+}

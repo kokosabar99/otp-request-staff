@@ -340,3 +340,29 @@ test('own manager staff row offers a shift-only edit, never a delete or credenti
  vm.runInContext('state.user=state.staff[1];editStaff("s1")',ctx);assert.equal(vm.runInContext('modalData.title',ctx),'Ubah shift saya');
  vm.runInContext('modalData=null;state.user=state.staff[2];editStaff("s2")',ctx);assert.equal(vm.runInContext('modalData',ctx),null);
 });
+
+test('dashboard welcome shows the full staff name and WIB clock only inside its workspace panel',async()=>{
+ let now=Date.parse('2026-12-23T23:59:59+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`state=demoSeed();normalizeDemo();page='dashboard';state.user.name='Faisal Sabaryanto';
+ globalThis.appNode={};globalThis.clockNode={};globalThis.dateNode={};
+ document.documentElement={dataset:{theme:'dark'}};
+ document.querySelector=s=>({'#app':appNode,'[data-clock]':clockNode,'[data-workspace-date]':dateNode})[s]||null;
+ renderPage=()=>{};render();`,ctx);
+ const header=vm.runInContext('appNode.innerHTML',ctx);
+ assert.doesNotMatch(header,/data-clock|data-workspace-date|header-clock/);
+ const html=vm.runInContext('dashboard()',ctx);
+ assert.match(html,/page-head workspace-greeting/);
+ assert.match(html,/Selamat datang, <span class="workspace-staff-name">FAISAL SABARYANTO<\/span>/);
+ assert.match(html,/data-workspace-date>Rabu, 23 Desember 2026/);
+ assert.match(html,/data-clock>23:59:59/);
+ assert.match(html,/workspace-clock-zone">WIB/);
+ assert(html.indexOf('workspace-clock')<html.indexOf('class="metrics"'));
+ now+=1000;
+ vm.runInContext('updateWorkspaceClock()',ctx);
+ assert.equal(vm.runInContext('clockNode.textContent',ctx),'00:00:00');
+ assert.equal(vm.runInContext('dateNode.textContent',ctx),'Kamis, 24 Desember 2026');
+ vm.runInContext("state.user.name='A & B';",ctx);
+ assert.match(vm.runInContext('workspaceGreeting()',ctx),/A &amp; B/);
+});
