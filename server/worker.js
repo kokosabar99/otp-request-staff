@@ -1,5 +1,5 @@
 import {handleBackground,backgroundMetaSQL} from './dashboard-background.js';
-import {cleanupScopes,inventoryTables,inventoryQuery,scopeDelete} from './data-maintenance.js';
+import {cleanupScopes,inventoryQuery,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
 import {buildOtpAuthUri} from '../public/otp-export.js';
 import {matchRecoveryAccounts} from '../public/otp-recovery-match.js';
@@ -235,16 +235,17 @@ export async function api(request,env,sql){
   ],{readOnly:true});const {_masterAdminId,...menuVisibility}=settings[0]?.menu_visibility||{};
   return json({user,background:settings[0]?.background||null,isMasterAdmin:isAdmin&&_masterAdminId===user.id,menuVisibility,autoApprove:!!settings[0]?.otp_auto_approve_by,shifts,staff:staff.filter(s=>!s.archived_at),archivedStaff:staff.filter(s=>s.archived_at).map(({id,name,role})=>({id,name,role})),whitelist,categories,accountsVersion:accountResult[0].version,accounts:accountResult[0].accounts===null?null:accountResult[0].accounts.map(a=>({...a,lockedLegacy:a.legacy_encrypted&&!env.LEGACY_OTP_ENCRYPTION_KEY})),attendance,requests,leaves,shiftRoster,liveChat:liveChatRows.filter(row=>row.numbers!==null),liveChatPending:liveChatRows.filter(row=>row.numbers===null).map(({name,shift})=>({name,shift})),hiddenRequestLocks:await hiddenRequestLocks(),serverTime:Date.now()});
  }
- // Maintenance inventory is loaded only when a manager opens the page.
+ // Count only staff activity histories; accounts and system records are not cleanup scopes.
  if(p==='/api/data-management'&&m==='GET'){
   admin();const beforeDate=url.searchParams.get('before'),todayWib=new Date().toLocaleDateString('en-CA',{timeZone:'Asia/Jakarta'});
   if(!validLeaveDates(beforeDate,beforeDate)||beforeDate>todayWib)fail('Pilih batas tanggal tidak melewati hari ini.');
-  const entries=Object.entries(cleanupScopes),other=inventoryTables.filter(t=>!entries.some(([,scope])=>scope.table===t));
+  const entries=Object.entries(cleanupScopes);
   // One consistent database snapshot instead of many sequential network round trips.
   const auditBefore=new Date().toISOString();
   const rows=await query(inventoryQuery(),[beforeDate,auditBefore]),byId=new Map(rows.map(row=>[row.id,row]));
+  // Empty legacy fields keep older already-open dashboard tabs functional until refreshed.
   return json({before:beforeDate,auditBefore,scopes:entries.map(([id,scope])=>({id,table:scope.table,total:byId.get(id).total,eligible:byId.get(id).eligible})),
-    inventory:other.map(table=>({table,total:byId.get(table).total})),archivedStaff:byId.get('archived-staff').total});
+    inventory:[],archivedStaff:null});
  }
  if(/^\/api\/data-management\/[^/]+$/.test(p)&&m==='DELETE'){
   admin();const id=p.split('/').at(-1),scope=Object.hasOwn(cleanupScopes,id)?cleanupScopes[id]:null;

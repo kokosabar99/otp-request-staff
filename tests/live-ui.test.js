@@ -211,16 +211,23 @@ test('free-plan live code scheduler does not refetch a still-valid OTP',async()=
  assert.equal(vm.runInContext('calls',ctx),1);
 });
 
-test('data management displays counts and permanent delete controls only to managers; archived staff are historical',async()=>{
+test('data management displays only staff activity histories even with a legacy inventory response',async()=>{
  const ctx=await context();
  vm.runInContext(`state=demoSeed();normalizeDemo();page='data-management';
   state.archivedStaff=[{id:'archived-user',name:'Archived Example'}];
   dataManagementView={userId:state.user.id,before:'2020-01-01',data:{
-   scopes:[{id:'requests',table:'otp_requests',total:40,eligible:12},{id:'sessions',table:'sessions',total:2,eligible:0}],
+   scopes:[{id:'requests',table:'otp_requests',total:40,eligible:12},{id:'recap',total:8,eligible:3},{id:'leaves',total:1,eligible:0},{id:'audit',total:5,eligible:2},{id:'sessions',total:2,eligible:1},{id:'login-limits',total:3,eligible:2},{id:'inactive-accounts',total:107,eligible:107},{id:'archived-categories',total:5,eligible:5},{id:'inactive-shifts',total:2,eligible:2}],
    inventory:[{table:'staff',total:6},{table:'app_setup',total:1}],archivedStaff:1}};
  `,ctx);
  const html=vm.runInContext('dataManagementPage()',ctx);
- assert.match(html,/Hapus permanen/);assert.match(html,/data-delete:requests/);assert.match(html,/data-delete:sessions" disabled/);assert.match(html,/12/);
+ assert.match(html,/Hapus permanen/);
+ assert.deepEqual([...html.matchAll(/data-action="data-delete:([^"]+)"/g)].map(m=>m[1]),['requests','recap','leaves','audit']);
+ assert.match(html,/data-delete:leaves" disabled/);
+ assert.match(html,/metric-value [^"]*">54</);assert.match(html,/metric-value [^"]*">17</);
+ assert.doesNotMatch(html,/Data lainnya|Staff diarsipkan|Akun OTP nonaktif|Kategori OTP diarsipkan|Shift nonaktif|Sesi login kedaluwarsa|Catatan batas login/);
+ vm.runInContext("globalThis.confirmed=0;confirmAction=()=>{confirmed++};",ctx);
+ await vm.runInContext("purgeDataScope('inactive-accounts')",ctx);
+ assert.equal(vm.runInContext('confirmed',ctx),0);
  assert.equal(vm.runInContext("staffName('archived-user')",ctx),'Archived Example');
  assert(!vm.runInContext('staffPage()',ctx).includes('Archived Example'));
  assert(vm.runInContext("allowedNav(['data-management'])",ctx));

@@ -74,9 +74,10 @@ test('Supabase SQL creates private schema and supports setup/login/state with th
   assert(!removed.staff.some(s=>s.id===st.id));assert(removed.archivedStaff.some(s=>s.id===st.id));
   await sql.query("INSERT INTO sessions VALUES('expired-test',$1,'2020-01-01')",[st.id]);
   const inventory=await(await req('/data-management?before=2020-01-02')).json();
-  const expected=inventory.scopes.find(s=>s.id==='sessions').eligible;assert(expected>=1);
-  const result=await(await req('/data-management/sessions','DELETE',{expected,confirm:true})).json();
-  assert.equal(result.deleted,expected);
+ assert.deepEqual(inventory.scopes.map(s=>s.id),['requests','recap','leaves','audit']);
+ assert.deepEqual(inventory.inventory,[]);
+ await assert.rejects(req('/data-management/sessions','DELETE',{expected:1,confirm:true}),e=>e.status===404);
+ assert.equal((await sql.query("SELECT token_hash FROM sessions WHERE token_hash='expired-test'")).length,1);
   const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO2+F9kAAAAASUVORK5CYII=','base64');
   const upload=()=>api(new Request('https://dashboard.test/api/background/upload',{method:'POST',headers:{Origin:'https://dashboard.test',Cookie:cookie,'Content-Type':'image/png'},body:png}),env,sql);
   const firstMedia=(await(await upload()).json()).background;

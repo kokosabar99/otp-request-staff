@@ -786,7 +786,7 @@ test('Kumpulan PK shares categorized notes and records the authenticated author 
  assert.deepEqual((await (await call('/pk','GET',null,captain)).json()).notes,[]);
 });
 
-test('maintenance preview is manager-only; permanent purge respects cutoff, count and dependencies',async()=>{
+test('maintenance is limited to daily activity; permanent purge respects cutoff, count and dependencies',async()=>{
  const before='2020-01-02';
  const cashier=(await call('/login','POST',{username:'managed-kasir',password:'updated-self-service-password'},'')).headers.get('Set-Cookie').split(';')[0];
  const manager=(await call('/login','POST',{username:'managed-line',password:'1'},'')).headers.get('Set-Cookie').split(';')[0];
@@ -799,10 +799,12 @@ test('maintenance preview is manager-only; permanent purge respects cutoff, coun
  await db.query("INSERT INTO attendance(id,staff_id,shift_id,work_date,clock_in) VALUES($1,$2,$3,'2019-01-01','2019-01-01')",[oldAtt,member.id,member.shift_id]);
  await db.query("INSERT INTO sessions VALUES('expired-maintenance-fixture',$1,'2019-01-01')",[member.id]);
  await db.query("INSERT INTO login_limits(key,window_start) VALUES('stale-maintenance-fixture','2019-01-01')");
+ const oldLeave=crypto.randomUUID();
+ await db.query("INSERT INTO staff_leaves(id,staff_id,start_date,end_date,created_by,cancelled_at) VALUES($1,$2,'2019-01-01','2019-01-03',$2,'2019-01-01')",[oldLeave,member.id]);
  const preview=async()=>await(await call('/data-management?before='+before,'GET',null,manager)).json();
  await assert.rejects(call('/data-management?before='+before,'GET',null,cashier),/Akses khusus/);
  const freshAudit=crypto.randomUUID();await db.query("INSERT INTO audit_log(id,staff_id,action,created_at) VALUES($1,$2,'general.fixture',$3)",[freshAudit,member.id,new Date(Date.now()-1000).toISOString()]);
- const first=await preview();assert.equal(first.scopes.length,9);assert.equal(first.inventory.length,6);
+ const first=await preview();assert.deepEqual(first.scopes.map(s=>s.id),['requests','recap','leaves','audit']);assert.deepEqual(first.inventory,[]);assert.equal(first.archivedStaff,null);
  const eligible=(data,id)=>data.scopes.find(s=>s.id===id).eligible;
  const del=async id=>{const fresh=await preview();return await(await call('/data-management/'+id,'DELETE',{before,confirm:true,expected:eligible(fresh,id),auditBefore:fresh.auditBefore},manager)).json();};
  assert(eligible(first,'requests')>=1);assert(eligible(first,'recap')>=1);
@@ -810,7 +812,9 @@ test('maintenance preview is manager-only; permanent purge respects cutoff, coun
  await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:true,expected:eligible(first,'requests')+1},manager),/Jumlah data berubah/);
  assert.equal((await db.query('SELECT id FROM otp_requests WHERE id=$1',[oldReq])).rows.length,1);
  await assert.rejects(call('/data-management/requests','DELETE',{before,confirm:true,expected:1},cashier),/Akses khusus/);
- await assert.rejects(call('/data-management/staff','DELETE',{before,confirm:true,expected:1},manager),/tidak dapat dihapus/);
+ for(const excluded of ['staff','whitelist','sessions','login-limits','inactive-accounts','archived-categories','inactive-shifts','pk_notes','app_setup','dashboard_background']){
+  await assert.rejects(call('/data-management/'+excluded,'DELETE',{before,confirm:true,expected:1},manager),e=>e.status===404&&/tidak dapat dihapus/.test(e.message));
+ }
  // Referenced marker is never eligible while its request exists.
  const auditBefore=eligible(first,'audit');assert(auditBefore>=0);
  if(auditBefore>0)await del('audit');
@@ -822,17 +826,14 @@ test('maintenance preview is manager-only; permanent purge respects cutoff, coun
  assert.equal((await db.query('SELECT id FROM audit_log WHERE id=$1',[oldAudit])).rows.length,0);
  assert((await del('recap')).deleted>=1);
  assert.equal((await db.query('SELECT id FROM attendance WHERE id=$1',[oldAtt])).rows.length,0);
- assert((await del('sessions')).deleted>=1);
- assert((await del('login-limits')).deleted>=1);
- assert.equal((await db.query("SELECT token_hash FROM sessions WHERE token_hash='expired-maintenance-fixture'")).rows.length,0);
- assert.equal((await db.query("SELECT key FROM login_limits WHERE key='stale-maintenance-fixture'")).rows.length,0);
+ assert((await del('leaves')).deleted>=1);
+ assert.equal((await db.query('SELECT id FROM staff_leaves WHERE id=$1',[oldLeave])).rows.length,0);
+ assert.equal((await db.query("SELECT token_hash FROM sessions WHERE token_hash='expired-maintenance-fixture'")).rows.length,1);
+ assert.equal((await db.query("SELECT key FROM login_limits WHERE key='stale-maintenance-fixture'")).rows.length,1);
  assert(await call('/state','GET',null,manager));
- assert((await del('inactive-accounts')).deleted>=1);
- assert.equal((await db.query('SELECT id FROM otp_accounts WHERE id=$1',[unreferenced])).rows.length,0);
- assert((await del('archived-categories')).deleted>=1);
- assert.equal((await db.query('SELECT id FROM categories WHERE id=$1',[oldCategory])).rows.length,0);
- assert((await del('inactive-shifts')).deleted>=1);
- assert.equal((await db.query('SELECT id FROM shifts WHERE id=$1',[oldShift])).rows.length,0);
+ assert.equal((await db.query('SELECT id FROM otp_accounts WHERE id=$1',[unreferenced])).rows.length,1);
+ assert.equal((await db.query('SELECT id FROM categories WHERE id=$1',[oldCategory])).rows.length,1);
+ assert.equal((await db.query('SELECT id FROM shifts WHERE id=$1',[oldShift])).rows.length,1);
 });
 
 test('shared background only managers can change; authenticated staff see metadata and range media; reset retains no file',async()=>{

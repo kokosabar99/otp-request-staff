@@ -554,27 +554,21 @@ const dataLabels={
  requests:['Riwayat Request OTP','Request sebelum tanggal batas; request dan persetujuan yang masih berlaku dilindungi.'],
  recap:['Rekap harian / absensi','Absensi sebelum tanggal batas; tanggal hari ini tidak ikut dihapus.'],
  leaves:['Riwayat cuti','Cuti berakhir sebelum tanggal batas atau telah dibatalkan sebelum tanggal batas.'],
- audit:['Log aktivitas','Hapus seluruh log umum, termasuk hari ini. Penanda sistem yang dibutuhkan dan catatan penghapusan baru tetap tersimpan.'],
- sessions:['Sesi login kedaluwarsa','Hanya sesi yang sudah kedaluwarsa; staff yang sedang login tidak dikeluarkan.'],
- 'login-limits':['Catatan batas login','Catatan percobaan login dan request yang lebih lama dari 1 hari.'],
- 'inactive-accounts':['Akun OTP nonaktif','Hanya akun nonaktif yang tidak lagi mempunyai riwayat request.'],
- 'archived-categories':['Kategori OTP diarsipkan','Hanya kategori yang sudah diarsipkan dan tidak lagi mempunyai akun OTP.'],
- 'inactive-shifts':['Shift nonaktif','Hanya shift nonaktif yang tidak digunakan staff, whitelist, atau riwayat absensi.']
+ audit:['Log aktivitas','Hapus seluruh log umum, termasuk hari ini. Penanda sistem yang dibutuhkan dan catatan penghapusan baru tetap tersimpan.']
 };
-const inventoryLabels={staff:'Staff (termasuk arsip)',whitelist:'Whitelist staff',pk_notes:'Catatan PK',pk_categories:'Kategori PK',app_setup:'Konfigurasi sistem',dashboard_background:'Background dashboard'};
 const formatDataCount=n=>Number(n).toLocaleString('id-ID');
 function dataManagementPage(){
  const view=dataManagementView?.userId===state.user.id?dataManagementView:null;
  const cutoff=view?.before||today();
- const header=pageHead('Kelola Data','Bersihkan data lama dari database Supabase.',btn('Periksa data','data-reload','primary','refresh'));
+ const header=pageHead('Kelola Data','Kelola riwayat aktivitas harian staff.',btn('Periksa data','data-reload','primary','refresh'));
  const controls=`<section class="card data-cleanup-controls"><div class="card-body"><div class="info-box">${icon('shield')} Penghapusan permanen tidak bisa dibatalkan. Periksa jumlah, tanggal, dan jenis data sebelum melanjutkan. Riwayat staff yang dikeluarkan tidak otomatis dihapus.</div><div class="actions"><div class="field"><label for="data-before">Hapus riwayat sebelum tanggal (WIB, tidak termasuk tanggal ini)</label><input type="date" id="data-before" max="${today()}" value="${esc(cutoff)}"></div>${btn('Sebelum hari ini','data-cutoff:1','','calendar')}${btn('Lebih dari 7 hari','data-cutoff:8','','calendar')}${btn('Lebih dari 30 hari','data-cutoff:31','','calendar')}${btn('Hitung ulang','data-reload','primary','refresh')}</div></div></section>`;
  if(!view?.data)return header+controls+empty(view?.error?'Tidak dapat memuat data':'Memuat jumlah data…',view?.error||'Tekan Periksa data jika jumlah belum tampil.');
- const {scopes,inventory,archivedStaff}=view.data;
- const total=[...scopes,...inventory].reduce((sum,row)=>sum+Number(row.total),0);
- return header+controls+`<div class="metrics data-cleanup-metrics">${metric('Total baris database aktif',formatDataCount(total),'15 tabel aplikasi','list')}${metric('Staff diarsipkan',formatDataCount(archivedStaff),'Riwayat dipertahankan','users')}</div><div class="section-title"><h3>Data yang dapat dibersihkan</h3></div>`+
+ const available=view.data.scopes||[];
+ const scopes=Object.keys(dataLabels).map(id=>available.find(row=>row.id===id)).filter(Boolean);
+ const total=scopes.reduce((sum,row)=>sum+Number(row.total),0),eligible=scopes.reduce((sum,row)=>sum+Number(row.eligible),0);
+ return header+controls+`<div class="metrics data-cleanup-metrics">${metric('Total riwayat',formatDataCount(total),'Riwayat aktivitas staff','list')}${metric('Bisa dihapus',formatDataCount(eligible),'Sesuai aturan pembersihan','trash')}</div><div class="section-title"><h3>Riwayat yang dapat dibersihkan</h3></div>`+
  table(['Jenis data','Total','Bisa dihapus','Dipertahankan','Aksi'],scopes.map(row=>`<tr><td><strong>${esc(dataLabels[row.id][0])}</strong><div class="muted tiny">${esc(dataLabels[row.id][1])}</div></td><td>${formatDataCount(row.total)}</td><td>${pill(formatDataCount(row.eligible),row.eligible?'gold':'')}</td><td><span class="muted">${formatDataCount(Number(row.total)-Number(row.eligible))}</span></td><td><div class="actions cleanup-row-actions"><button class="btn small danger" data-action="data-delete:${esc(row.id)}" ${row.eligible?'':'disabled'} title="${row.eligible?'Hapus data yang memenuhi kriteria':'Tidak ada data yang memenuhi kriteria'}">${icon('trash')} Hapus permanen</button>${row.id==='requests'?btn('Pilih riwayat','data-requests','small','list'):row.id==='recap'?btn('Pilih absensi','data-recap','small','calendar'):''}</div>${!row.eligible&&row.total?'<div class="muted tiny">Di luar kriteria atau masih digunakan</div>':''}</td></tr>`))+
- `<div class="section-title"><h3>Data lainnya</h3></div>`+table(['Jenis data','Total','Pengelolaan'],inventory.map(row=>`<tr><td><strong>${esc(inventoryLabels[row.table]||row.table)}</strong></td><td>${formatDataCount(row.total)}</td><td>${row.table==='staff'||row.table==='whitelist'?'<span class="muted">Kelola melalui Staff / Whitelist</span>':row.table.startsWith('pk_')?'<span class="muted">Kelola melalui Kumpulan PK</span>':'<span class="muted">Dilindungi</span>'}</td></tr>`))+
- `<p class="muted tiny">Jumlah hanya mencakup schema aplikasi aktif. Data arsip migrasi di schema public tidak diubah.</p>`;
+ `<p class="muted tiny">Akun staff, akun OTP, kategori, shift, dan pengaturan tetap dikelola melalui menu masing-masing.</p>`;
 }
 async function loadDataManagement(before=today()){
  if(!isAdmin()||page!=='data-management')return;
@@ -584,7 +578,7 @@ async function loadDataManagement(before=today()){
  if(dataManagementView===view&&state?.user.id===view.userId&&page==='data-management')renderPage();
 }
 async function purgeDataScope(id){
- if(!isAdmin()||page!=='data-management')return;
+ if(!isAdmin()||page!=='data-management'||!Object.hasOwn(dataLabels,id))return;
  const view=dataManagementView,row=view?.data?.scopes.find(r=>r.id===id);
  if(!row||!row.eligible)return;
  if($('#data-before')?.value!==view.before){await loadDataManagement($('#data-before')?.value);toast('Jumlah diperbarui. Periksa sebelum menghapus.');return;}
@@ -592,7 +586,7 @@ async function purgeDataScope(id){
   let result;
   try{result=await api('/data-management/'+id,'DELETE',{before:view.before,expected:row.eligible,confirm:true,auditBefore:view.data.auditBefore});}
   catch(error){if(error.status===409)await loadDataManagement(view.before);throw error;}
-  if(!['audit','sessions','login-limits'].includes(id))await refresh(true).catch(()=>{});
+  if(id!=='audit')await refresh(true).catch(()=>{});
   await loadDataManagement(view.before);toast(formatDataCount(result.deleted)+' baris dihapus.'+(id==='audit'?' Penanda sistem dan aktivitas baru dapat tetap tercatat.':''));
  },'Hapus permanen');
 }
