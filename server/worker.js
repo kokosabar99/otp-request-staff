@@ -403,14 +403,14 @@ export async function api(request,env,sql){
   const accounts=b.accounts.map(a=>{if(!uuid(a.id)||!uuid(a.category_id))fail('Nama staff dan kategori wajib dipilih pada semua akun.');const label=str(a.label),issuer=a.issuer?str(a.issuer):'',secret=str(a.secret,512).toUpperCase().replace(/[\s=\-]/g,'');decode32(secret);const algorithm=a.algorithm||'SHA-1',digits=Number(a.digits||6),period=Number(a.period||30);if(!['SHA-1','SHA-256','SHA-512'].includes(algorithm)||![6,8].includes(digits)||!Number.isInteger(period)||period<15||period>120)fail('Parameter OTP tidak valid.');return {...a,...recipient(a.owner_id),label,issuer,secret,algorithm,digits,period};});
   if(new Set(accounts.map(a=>a.id)).size!==accounts.length)fail('ID akun tidak boleh berulang.');
   const ownerIds=[...new Set(accounts.map(a=>a.owner_id).filter(Boolean))],categoryIds=[...new Set(accounts.map(a=>a.category_id))];
-  const [owners,categories]=await sql.transaction([sql.query('SELECT id FROM staff WHERE active=true AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))',[JSON.stringify(ownerIds)]),sql.query('SELECT id FROM categories WHERE deleted_at IS NULL AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))',[JSON.stringify(categoryIds)])]);
+  const [owners,categories]=await sql.transaction([sql.query("SELECT id FROM staff WHERE active=true AND id=ANY(string_to_array($1::text, ',')::uuid[])",[ownerIds.join(',')]),sql.query("SELECT id FROM categories WHERE deleted_at IS NULL AND id=ANY(string_to_array($1::text, ',')::uuid[])",[categoryIds.join(',')])]);
   if(owners.length!==ownerIds.length||categories.length!==categoryIds.length)fail('Staff atau kategori tidak tersedia.');
   const queries=[];for(const a of accounts)queries.push(sql.query('INSERT INTO otp_accounts(id,label,issuer,owner_id,category_id,secret_encrypted,algorithm,digits,period,audience) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING',[a.id,a.label,a.issuer,a.owner_id,a.category_id,await encrypt(a.secret,env.OTP_ENCRYPTION_KEY),a.algorithm,a.digits,a.period,a.audience]));
   queries.push(sql.query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,'otp.imported:'+accounts.length]));await sql.transaction(queries);return json({ok:true,imported:accounts.length});
  }
  if(p==='/api/accounts/export'&&m==='POST'){
   admin();if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>200||!b.ids.every(uuid))fail('Pilih 1–200 akun OTP yang valid per permintaan.');
-  const ids=[...new Set(b.ids)],rows=await query("SELECT a.*,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND a.id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb)) ORDER BY a.label",[JSON.stringify(ids)]);
+  const ids=[...new Set(b.ids)],rows=await query("SELECT a.*,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name') END owner_name,(a.secret_encrypted LIKE 'legacyhex$%') legacy_encrypted FROM otp_accounts a LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND a.id=ANY(string_to_array($1::text, ',')::uuid[]) ORDER BY a.label",[ids.join(',')]);
   if(rows.length!==ids.length)fail('Sebagian akun OTP tidak ditemukan atau sudah dinonaktifkan. Muat ulang daftar.',404);
   const accounts=[];for(const row of rows){const secret=await decryptStoredSecret(row.secret_encrypted,env);accounts.push({id:row.id,label:row.label,owner_name:row.owner_name,issuer:row.issuer,digits:row.digits,period:row.period,uri:buildOtpAuthUri(row,secret)});}
   await audit(user,'otp.exported:'+ids.join(','));return json({accounts});
@@ -422,7 +422,7 @@ export async function api(request,env,sql){
    if(!Array.isArray(b.ids)||b.ids.length>200||b.ids.some(id=>!uuid(id)))fail('Pilih maksimal 200 akun OTP yang valid.');
    ids=[...new Set(b.ids)];
   }
-  const rows=ids?.length===0?[]:await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true'+(ids?' AND id IN (SELECT value::uuid FROM jsonb_array_elements_text($1::jsonb))':'')+' ORDER BY label',ids?[JSON.stringify(ids)]:[]);
+  const rows=ids?.length===0?[]:await query('SELECT id,secret_encrypted,algorithm,digits,period FROM otp_accounts WHERE active=true'+(ids?" AND id=ANY(string_to_array($1::text, ',')::uuid[])":'')+' ORDER BY label',ids?[ids.join(',')]:[]);
   const now=Date.now(),codes=await Promise.all(rows.map(async row=>{
    const blocked=reason=>({id:row.id,code:'',expiresAt:0,blocked:reason});
    if(isLegacySecret(row.secret_encrypted)&&!env.LEGACY_OTP_ENCRYPTION_KEY)return blocked('legacy-key-required');
