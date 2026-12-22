@@ -77,11 +77,14 @@ export async function handleBackground(request,sql,user,admin,b){
   const entry={id:crypto.randomUUID(),preset:b.preset,opacity,brightness,activateAt};
   // Preserve only the latest completed schedule plus future schedules; each
   // successful mutation is atomic and duplicate minutes cannot race.
+  // Bind the serialized payload as TEXT before casting to JSONB. With prepared
+  // statements, postgres.js otherwise serializes the JSON string a second time,
+  // producing a JSON scalar rather than an array (constraint 23514).
   const [row]=await query(`WITH changed AS (
    INSERT INTO dashboard_background(singleton,theme_schedule)
-    SELECT true,$1::jsonb WHERE $2::timestamptz>now()
+    SELECT true,$1::text::jsonb WHERE $2::timestamptz>now()
    ON CONFLICT(singleton) DO UPDATE SET revision=dashboard_background.revision+1,
-    theme_schedule=(CASE WHEN ${latestDue} IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(${latestDue}) END)||${futureSchedule}||$1::jsonb
+    theme_schedule=(CASE WHEN ${latestDue} IS NULL THEN '[]'::jsonb ELSE jsonb_build_array(${latestDue}) END)||${futureSchedule}||$1::text::jsonb
    WHERE $2::timestamptz>now() AND jsonb_array_length(${futureSchedule})<30
     AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz=$2::timestamptz)
    RETURNING revision), logged AS (

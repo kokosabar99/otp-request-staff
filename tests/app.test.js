@@ -941,6 +941,37 @@ test('theme scheduling uses WIB, keeps future schedules, activates at database t
  await call('/background','DELETE',{},manager);
 });
 
+test('schedule JSON is sent as text to prepared PostgreSQL statements, for insert and conflict update',async()=>{
+ const cookie=(await call('/login','POST',{username:'owner',password:'owner-test-password'},'')).headers.get('Set-Cookie').split(';')[0];
+ const original=sql.query;let verified=0;
+ // The production driver uses the server's inferred parameter type to choose
+ // its serializer; JSONB would double-encode our already serialized string.
+ sql.query=(q,params=[])=>{
+  if(q.includes('INSERT INTO dashboard_background(singleton,theme_schedule)')){
+   return {async then(resolve,reject){
+    try{
+     const description=await db.describeQuery(q);
+     assert.equal(description.queryParams[0].dataTypeID,25,'schedule parameter must be PostgreSQL text, not jsonb');
+     assert(Array.isArray(JSON.parse(params[0])));verified++;
+     resolve((await db.query(q,params)).rows);
+    }catch(e){reject(e);}
+   }};
+  }
+  return original(q,params);
+ };
+ try{
+  await db.query('DELETE FROM dashboard_background');
+  const at=mins=>new Date(Date.now()+7*3600000+mins*60000).toISOString().slice(0,16);
+  for(const [preset,offset] of [['new-year',120],['eid',180]]){
+   const response=await call('/background/schedules','POST',{preset,localDateTime:at(offset),opacity:65,brightness:85},cookie);
+   assert.equal(response.status,200);
+  }
+  const meta=(await(await call('/background','GET',undefined,cookie)).json()).background;
+  assert.equal(verified,2);assert.equal(meta.schedules.length,2);
+  assert.deepEqual(meta.schedules.map(s=>s.preset),['new-year','eid']);
+ }finally{sql.query=original;await db.query('DELETE FROM dashboard_background');}
+});
+
 test('QR recovery restores only unreadable existing secrets, preserves IDs and permissions, blocks working accounts and duplicate matches',async()=>{
  const category=(await db.query('SELECT id FROM categories WHERE deleted_at IS NULL LIMIT 1')).rows[0].id;
  const staff=(await db.query("SELECT id,name FROM staff WHERE active=true AND role='KASIR' LIMIT 1")).rows[0];
