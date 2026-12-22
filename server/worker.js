@@ -2,6 +2,7 @@ import {handleBackground,backgroundMetaSQL} from './dashboard-background.js';
 import {cleanupScopes,inventoryTables,inventoryQuery,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
 import {buildOtpAuthUri} from '../public/otp-export.js';
+import {matchRecoveryAccounts} from '../public/otp-recovery-match.js';
 import { validLeaveDates } from '../public/leave-rules.js';
 import {createPostgres} from './postgres.js';
 import {sha,randomToken,equal,passwordHash,passwordCheck,decode32,encrypt,decrypt,decryptStoredSecret,isLegacySecret,totp,shiftWindow} from './security.js';
@@ -28,7 +29,7 @@ function shiftData(b){str(b.name,80);if(!/^\d{2}:\d{2}$/.test(b.start_time)||!/^
 export async function api(request,env,sql){
  const url=new URL(request.url),p=url.pathname,m=request.method;
  if(m!=='GET'&&m!=='HEAD' && request.headers.get('Origin')!==url.origin)fail('Origin ditolak.',403);
- let b={};if(!['GET','HEAD'].includes(m)&&!(p==='/api/background/upload'&&m==='POST')){if(!request.headers.get('Content-Type')?.includes('application/json'))fail('Gunakan JSON.',415);const raw=await request.text();if(raw.length>(p==='/api/accounts/import'||p.startsWith('/api/pk')?100000:20000))fail('Data terlalu besar.',413);try{b=JSON.parse(raw);}catch{fail('JSON tidak valid.');}}
+ let b={};if(!['GET','HEAD'].includes(m)&&!(p==='/api/background/upload'&&m==='POST')){if(!request.headers.get('Content-Type')?.includes('application/json'))fail('Gunakan JSON.',415);const raw=await request.text();if(raw.length>(p==='/api/accounts/import'||p==='/api/accounts/recover'||p.startsWith('/api/pk')?100000:20000))fail('Data terlalu besar.',413);try{b=JSON.parse(raw);}catch{fail('JSON tidak valid.');}}
  const query=(q,a=[])=>sql.query(q,a);
  const audit=async(user,action)=>query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,action]);
  const limit=async key=>{const r=await query(`INSERT INTO login_limits(key) VALUES($1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN 1 ELSE login_limits.attempts+1 END,window_start=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN now() ELSE login_limits.window_start END RETURNING attempts`,[key]);if(r[0].attempts>10)fail('Terlalu banyak percobaan. Coba lagi dalam 15 menit.',429);};
@@ -407,6 +408,50 @@ export async function api(request,env,sql){
   if(owners.length!==ownerIds.length||categories.length!==categoryIds.length)fail('Staff atau kategori tidak tersedia.');
   const queries=[];for(const a of accounts)queries.push(sql.query('INSERT INTO otp_accounts(id,label,issuer,owner_id,category_id,secret_encrypted,algorithm,digits,period,audience) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) ON CONFLICT(id) DO NOTHING',[a.id,a.label,a.issuer,a.owner_id,a.category_id,await encrypt(a.secret,env.OTP_ENCRYPTION_KEY),a.algorithm,a.digits,a.period,a.audience]));
   queries.push(sql.query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,'otp.imported:'+accounts.length]));await sql.transaction(queries);return json({ok:true,imported:accounts.length});
+ }
+ // Recovery replaces only unreadable encrypted data; never insert or alter metadata.
+ if(p==='/api/accounts/recover'&&m==='POST'){
+  admin();
+  if(b.confirmed!==true||!Array.isArray(b.accounts)||!b.accounts.length||b.accounts.length>20)fail('Konfirmasi pemulihan dan pilih 1–20 akun dalam setiap batch.');
+  if(!env.OTP_ENCRYPTION_KEY)fail('Kunci enkripsi OTP baru belum tersedia.',503);
+  try{await encrypt('recovery-check',env.OTP_ENCRYPTION_KEY);}catch{fail('Kunci enkripsi dashboard baru tidak valid. Hubungi pengelola.',503);}
+  const entries=b.accounts.map(a=>{
+   if(!a||!uuid(a.id)||typeof a.owner_name!=='string'||a.owner_name.length>240)fail('Data pemulihan tidak valid.');
+   const label=str(a.label,120),issuer=typeof a.issuer==='string'&&a.issuer.length<=120?a.issuer:null,secret=str(a.secret,512).toUpperCase().replace(/[\s=\-]/g,'');
+   if(issuer===null||!['SHA-1','SHA-256','SHA-512'].includes(a.algorithm)||![6,8].includes(a.digits)||!Number.isInteger(a.period)||a.period<15||a.period>120)fail('Parameter OTP tidak valid.');
+   try{decode32(secret);}catch{fail('Salah satu QR memiliki kunci OTP tidak valid.');}
+   return {id:a.id,label,issuer,secret,algorithm:a.algorithm,digits:a.digits,period:a.period,owner_name:a.owner_name};
+  });
+  if(new Set(entries.map(e=>e.id)).size!==entries.length)fail('Akun pemulihan tidak boleh berulang.');
+  const rows=await query("SELECT a.id,a.label,a.issuer,a.algorithm,a.digits,a.period,a.secret_encrypted,a.owner_id,a.category_id,a.audience,CASE WHEN a.audience='all' THEN 'ALL STAFF' WHEN a.audience='managers' THEN 'CS LINE & KAPTEN KASIR' ELSE COALESCE(s.name,to_jsonb(a)->>'legacy_staff_name','') END owner_name FROM otp_accounts a JOIN categories c ON c.id=a.category_id LEFT JOIN staff s ON s.id=a.owner_id WHERE a.active=true AND c.deleted_at IS NULL");
+  const matched=matchRecoveryAccounts(entries,rows),byId=new Map(rows.map(r=>[r.id,r])),results=[],changes=[];
+  for(let i=0;i<entries.length;i++){
+   const entry=entries[i],match=matched[i],row=byId.get(entry.id);
+   if(match.status!=='matched'||match.id!==entry.id||!row){results.push({id:entry.id,status:'mismatch'});continue;}
+   // Preserve every account whose existing key already works, even if a QR supplies a different secret.
+   let current;
+   try{current=await decryptStoredSecret(row.secret_encrypted,env);decode32(current);}catch{current=null;}
+   if(current){results.push({id:entry.id,status:current.toUpperCase().replace(/[\s=\-]/g,'')===entry.secret?'already':'conflict'});continue;}
+   const encrypted=await encrypt(entry.secret,env.OTP_ENCRYPTION_KEY);
+   // Verify the encrypted value before it can be written.
+   if(await decrypt(encrypted,env.OTP_ENCRYPTION_KEY)!==entry.secret)fail('Verifikasi enkripsi gagal.',503);
+   changes.push({id:row.id,old_cipher:row.secret_encrypted,new_cipher:encrypted,label:row.label,issuer:row.issuer,algorithm:row.algorithm,digits:row.digits,period:row.period,owner_id:row.owner_id,category_id:row.category_id,audience:row.audience});
+  }
+  if(changes.length){
+   const updated=await query(`WITH candidates AS (
+      SELECT * FROM jsonb_to_recordset($1::text::jsonb) AS x(id uuid,old_cipher text,new_cipher text,label text,issuer text,algorithm text,digits integer,period integer,owner_id uuid,category_id uuid,audience text)
+     ), changed AS (
+      UPDATE otp_accounts a SET secret_encrypted=x.new_cipher FROM candidates x
+      WHERE a.id=x.id AND a.active=true AND a.secret_encrypted=x.old_cipher
+      AND a.label=x.label AND a.issuer IS NOT DISTINCT FROM x.issuer AND a.algorithm=x.algorithm AND a.digits=x.digits AND a.period=x.period
+      AND a.owner_id IS NOT DISTINCT FROM x.owner_id AND a.category_id=x.category_id AND a.audience=x.audience
+      RETURNING a.id
+     ), logged AS (
+      INSERT INTO audit_log(id,staff_id,action) SELECT gen_random_uuid(),$2,'otp.recovered:'||count(*)::text FROM changed HAVING count(*)>0 RETURNING id
+     ) SELECT id FROM changed`,[JSON.stringify(changes),user.id]);
+   const ids=new Set(updated.map(r=>r.id));for(const change of changes)results.push({id:change.id,status:ids.has(change.id)?'restored':'changed'});
+  }
+  return json({results});
  }
  if(p==='/api/accounts/export'&&m==='POST'){
   admin();if(!Array.isArray(b.ids)||!b.ids.length||b.ids.length>200||!b.ids.every(uuid))fail('Pilih 1–200 akun OTP yang valid per permintaan.');

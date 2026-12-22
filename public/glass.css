@@ -614,3 +614,18 @@
  :root[data-theme] .fit-roster .table-actions{justify-content:flex-start}
  :root[data-theme] .fit-roster .table-actions .icon-btn{width:34px;height:34px}
 }
+
+/* Recovery preview: no secret values or QR imagery shown. */
+.otp-recovery-modal .modal-body{display:grid;gap:14px}
+.otp-recovery-modal .info-box{margin:0}
+.otp-recovery-modal .info-box p{margin-top:6px}
+.otp-recovery-modal .recovery-summary{padding:10px 12px;background:var(--surface2);border-radius:10px 10px 0 0;color:var(--ink)}
+.otp-recovery-modal .recovery-list{max-height:320px;overflow-y:auto;border:1px solid var(--line);border-radius:0 0 10px 10px}
+.otp-recovery-modal .recovery-row{display:flex;gap:10px;align-items:center;justify-content:space-between;padding:10px 12px;border-bottom:1px solid var(--line)}
+.otp-recovery-modal .recovery-row:last-child{border-bottom:0}
+.otp-recovery-modal .recovery-row>div{min-width:0;overflow-wrap:anywhere}
+.otp-recovery-modal .recovery-row small{display:block}
+.otp-recovery-modal .recovery-row .pill{max-width:45%;text-align:center;white-space:normal}
+.otp-recovery-modal .check-label{align-items:flex-start;line-height:1.5}
+.otp-recovery-modal .check-label input{flex:none;width:17px;height:17px}
+.otp-recovery-modal [hidden]{display:none!important}
