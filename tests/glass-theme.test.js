@@ -40,3 +40,14 @@ test('roster names stay on one line and light mode uses opaque, unblurred conten
  assert.match(css,/\.header-right \.icon-btn\{\s*display:inline-grid;place-items:center;flex:none;padding:0/);
  assert.match(css,/:root\[data-theme="light"\][^{]*\.app-chrome[^{}]*\{\s*backdrop-filter:none;-webkit-backdrop-filter:none/);
 });
+
+test('desktop queue stays centered between the shift panels and small screens show it first',async()=>{
+ const css=await read('glass.css');
+ const desktop=css.slice(css.indexOf('@media(min-width:1101px){'),css.indexOf('@media(min-width:901px) and (max-width:1100px){'));
+ assert.match(desktop,/\.dashboard-grid>\.card:first-child\{grid-column:1;grid-row:1\}/);
+ assert.match(desktop,/\.dashboard-grid>\.stack\{grid-column:2;grid-row:1/);
+ assert.match(desktop,/\.dashboard-grid>\.card:last-child\{grid-column:3;grid-row:1\}/);
+ const small=css.slice(css.indexOf('@media(min-width:901px) and (max-width:1100px){'),css.indexOf('@media(min-width:621px){'));
+ assert.match(small,/\.dashboard-grid>\.stack\{grid-column:1\/-1;grid-row:1/);
+ assert.match(small,/\.dashboard-grid>\.stack\{grid-column:1;grid-row:1/);
+});
