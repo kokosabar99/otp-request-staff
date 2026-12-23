@@ -157,7 +157,7 @@ document.addEventListener('input',event=>{
  const status=form.querySelector('#register-name-status');status.textContent='Nama diubah. Cek nama lengkap kembali sebelum mendaftar.';status.style.color='var(--muted)';
 });
 
-function renderAuth(){if(state)authTheme=authAppearance(state.background);attendanceServerOffset=0;requestSyncVersion='';lastRequestAttempt=0;requestFailureCount=0;requestBackoffUntil=0;pkView=null;navigationUser=null;stopQrCamera();qrImportSession=null;desktopNotifications.reset();forgetOtpCodes();state=null;bgLastCheck=bgLastAttempt=0;clearBackgroundDraft();applyGlobalBackground();$('#app').innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="auth-stage"><div id="auth-stage-effects" class="season-effects" aria-hidden="true" hidden></div><div class="auth-emblem"><img src="/otp-request-logo.svg" alt="Logo OTP Request" width="224" height="224"></div></div><div class="auth-story-copy"><h1>Satu ruang kerja.<br>Operasional lebih <em>tertata.</em></h1><p>Kelola kehadiran dan akses OTP tim Anda.</p></div></section><section class="auth-form-side"><div id="auth-mini-scene" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><div class="auth-form"><div class="auth-card-brand"><img src="/otp-request-logo.svg" alt="" width="40" height="40"><span class="auth-label">OTP Request</span></div><h1>${authMode==='setup'?'Siapkan dashboard':authMode==='register'?'Buat akun staff':'Selamat datang kembali'}</h1><p class="muted">${authMode==='setup'?'Buat akun Kapten Kasir pertama.':authMode==='register'?'Gunakan nama lengkap yang sudah di-whitelist.':'Masuk menggunakan akun staff Anda.'}</p><form id="auth-form">${authMode==='setup'?field('TOKEN PENGATURAN','token','password','','required autocomplete="off"'):''}${authMode!=='login'?field('NAMA LENGKAP','name','text','','required maxlength="120"'):''}${authMode==='register'?'<button type="button" class="btn wide auth-name-check" data-action="check-register-name">Cek nama lengkap</button><p id="register-name-status" role="status" aria-live="polite" class="muted tiny auth-name-status">Cek nama lengkap terlebih dahulu sebelum mendaftar.</p>':''}${field('USERNAME','username','text','','required autocomplete="username" minlength="3" maxlength="40"')}${field('PASSWORD','password','password','','required autocomplete="'+(authMode==='login'?'current-password':'new-password')+'" '+(authMode!=='login'?'minlength="1"':'')+' maxlength="128"')}<div class="form-error" role="alert"></div><button class="btn primary wide" type="submit" ${authMode==='register'?'disabled':''}>${authMode==='setup'?'Buat akun Kapten':authMode==='register'?'Daftar akun':'Masuk dashboard'} ${icon('arrow')}</button></form><div class="foot-link">${authMode==='login'?`Belum punya akun? <button class="link-btn" data-action="auth-register">Daftar di sini</button>`:`Sudah punya akun? <button class="link-btn" data-action="auth-login">Masuk</button>`}</div>${!configured?'<div class="info-box" style="margin-top:20px">Layanan database belum tersedia. Hubungi pengelola.</div>':''}</div></section></div>`;applyGlobalBackground();void syncAuthTheme();}
+function renderAuth(){if(state)authTheme=rememberAppearance(state.background);attendanceServerOffset=0;requestSyncVersion='';lastRequestAttempt=0;requestFailureCount=0;requestBackoffUntil=0;pkView=null;navigationUser=null;stopQrCamera();qrImportSession=null;desktopNotifications.reset();forgetOtpCodes();state=null;bgLastCheck=bgLastAttempt=0;clearBackgroundDraft();applyGlobalBackground();$('#app').innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="auth-stage"><div id="auth-stage-effects" class="season-effects" aria-hidden="true" hidden></div><div class="auth-emblem"><img src="/otp-request-logo.svg" alt="Logo OTP Request" width="224" height="224"></div></div><div class="auth-story-copy"><h1>Satu ruang kerja.<br>Operasional lebih <em>tertata.</em></h1><p>Kelola kehadiran dan akses OTP tim Anda.</p></div></section><section class="auth-form-side"><div id="auth-mini-scene" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><div class="auth-form"><div class="auth-card-brand"><img src="/otp-request-logo.svg" alt="" width="40" height="40"><span class="auth-label">OTP Request</span></div><h1>${authMode==='setup'?'Siapkan dashboard':authMode==='register'?'Buat akun staff':'Selamat datang kembali'}</h1><p class="muted">${authMode==='setup'?'Buat akun Kapten Kasir pertama.':authMode==='register'?'Gunakan nama lengkap yang sudah di-whitelist.':'Masuk menggunakan akun staff Anda.'}</p><form id="auth-form">${authMode==='setup'?field('TOKEN PENGATURAN','token','password','','required autocomplete="off"'):''}${authMode!=='login'?field('NAMA LENGKAP','name','text','','required maxlength="120"'):''}${authMode==='register'?'<button type="button" class="btn wide auth-name-check" data-action="check-register-name">Cek nama lengkap</button><p id="register-name-status" role="status" aria-live="polite" class="muted tiny auth-name-status">Cek nama lengkap terlebih dahulu sebelum mendaftar.</p>':''}${field('USERNAME','username','text','','required autocomplete="username" minlength="3" maxlength="40"')}${field('PASSWORD','password','password','','required autocomplete="'+(authMode==='login'?'current-password':'new-password')+'" '+(authMode!=='login'?'minlength="1"':'')+' maxlength="128"')}<div class="form-error" role="alert"></div><button class="btn primary wide" type="submit" ${authMode==='register'?'disabled':''}>${authMode==='setup'?'Buat akun Kapten':authMode==='register'?'Daftar akun':'Masuk dashboard'} ${icon('arrow')}</button></form><div class="foot-link">${authMode==='login'?`Belum punya akun? <button class="link-btn" data-action="auth-register">Daftar di sini</button>`:`Sudah punya akun? <button class="link-btn" data-action="auth-login">Masuk</button>`}</div>${!configured?'<div class="info-box" style="margin-top:20px">Layanan database belum tersedia. Hubungi pengelola.</div>':''}</div></section></div>`;applyGlobalBackground();finishThemeStartup();void syncAuthTheme();}
 
 function mobileNavigation(){
  const items=isAdmin()?['dashboard','request','attendance','live-chat']:['attendance','request','shift','live-chat'];
@@ -167,7 +167,7 @@ function mobileNavigation(){
 function mobileMenu(){
  modal('Menu dashboard',`<div class="mobile-profile"><strong>${esc(state.user.name)}</strong>${rolePill(state.user.role)}</div><div class="mobile-menu-grid">${navs.filter(allowedNav).map(([id,label,ico])=>`<button class="btn" data-page="${id}">${icon(ico)} ${id==='shift'&&!isAdmin()?'SHIFT':label}</button>`).join('')}</div><div class="mobile-menu-tools">${btn('Ganti password','password','','lock')}${btn('Pasang ke layar utama','install-app','','plus')}${btn('Keluar','logout','danger','logout')}</div>`);
 }
-function render(){if(!state)return renderAuth();if(!page||!allowedNav([page]))page=defaultPage();const u=state.user;$('#app').innerHTML=`<div class="app-chrome"><header class="header"><div class="header-inner"><div class="header-identity"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div></div><div class="header-right">${canOpenControlCenter()?`<button class="icon-btn" data-action="control-center" aria-label="Control Center" title="Control Center" aria-haspopup="dialog">${icon('sliders')}</button>`:''}${isAdmin()?`<button class="icon-btn" data-action="notifications" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">${icon('bell')}</button>`:''}<div class="divider"></div><div class="user-info"><strong>${esc(u.name)}</strong><span>${esc(u.role)}</span></div><button class="icon-btn" data-action="password" title="Ganti password" aria-label="Ganti password">${icon('lock')}</button><button class="icon-btn" data-action="logout" title="Keluar" aria-label="Keluar">${icon('logout')}</button></div></div></header><div class="nav-wrap"><nav class="nav" aria-label="Menu utama">${navs.filter(allowedNav).map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}" ${page===n[0]?'aria-current="page"':''}>${icon(n[2])}${n[0]==='shift'&&!isAdmin()?'SHIFT':n[1]}</button>`).join('')}</nav></div></div><div id="seasonal-strip" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><main id="main"></main>${mobileNavigation()}`;renderPage();const background=currentBackground();renderSeasonEffects($('#seasonal-strip'),presetOf(background),background.opacity,background.brightness);}
+function render(){if(!state)return renderAuth();if(!page||!allowedNav([page]))page=defaultPage();const u=state.user;$('#app').innerHTML=`<div class="app-chrome"><header class="header"><div class="header-inner"><div class="header-identity"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div></div><div class="header-right">${canOpenControlCenter()?`<button class="icon-btn" data-action="control-center" aria-label="Control Center" title="Control Center" aria-haspopup="dialog">${icon('sliders')}</button>`:''}${isAdmin()?`<button class="icon-btn" data-action="notifications" aria-label="Aktifkan notifikasi" title="Aktifkan notifikasi">${icon('bell')}</button>`:''}<div class="divider"></div><div class="user-info"><strong>${esc(u.name)}</strong><span>${esc(u.role)}</span></div><button class="icon-btn" data-action="password" title="Ganti password" aria-label="Ganti password">${icon('lock')}</button><button class="icon-btn" data-action="logout" title="Keluar" aria-label="Keluar">${icon('logout')}</button></div></div></header><div class="nav-wrap"><nav class="nav" aria-label="Menu utama">${navs.filter(allowedNav).map(n=>`<button data-page="${n[0]}" class="${page===n[0]?'active':''}" ${page===n[0]?'aria-current="page"':''}>${icon(n[2])}${n[0]==='shift'&&!isAdmin()?'SHIFT':n[1]}</button>`).join('')}</nav></div></div><div id="seasonal-strip" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><main id="main"></main>${mobileNavigation()}`;renderPage();const background=currentBackground();renderSeasonEffects($('#seasonal-strip'),presetOf(background),background.opacity,background.brightness);finishThemeStartup();}
 function pageHead(title,sub,actions=''){return `<div class="page-head"><div><div class="eyebrow">WORKSPACE / ${esc(navs.find(n=>n[0]===page)?.[1]||'DASHBOARD')}</div><h1>${title}</h1>${sub ? `<p class="page-sub">${sub}</p>` : ''}</div>${actions}</div>`;}
 function metric(label,value,note,ico,color=''){return `<div class="metric"><div><div class="metric-label">${label}</div><div class="metric-value ${color}">${value}</div><div class="metric-note">${note}</div></div><div class="metric-icon ${color}">${icon(ico)}</div></div>`;}
 function attToday(){const now=attendanceNow();return state.attendance.filter(a=>isCurrentAttendance(a,state.shifts.find(s=>s.id===a.shift_id),now));}
@@ -686,18 +686,29 @@ function renderSeasonEffects(layer,preset,opacity=65,brightness=85){
 const backgroundFormats=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm'];
 const currentBackground=()=>state?.background||backgroundDefault;
 // The public response is projected again client-side. Never retain media or staff data.
-let authTheme=authAppearance(backgroundDefault),authThemeLastAttempt=0,authThemeChecking=false;
+const appearanceCacheKey='otp-public-appearance-v1';
+const appearanceColors={classic:'#15283e',christmas:'#102a25','new-year':'#111b35','lunar-new-year':'#35151d',eid:'#112e2e',independence:'#311d2b',custom:'#1b2b41'};
+function restoredAppearance(){
+ try{const saved=JSON.parse(localStorage.getItem(appearanceCacheKey)||'null');if(saved&&Object.hasOwn(appearanceColors,saved.preset)&&saved.preset!=='custom')return authAppearance(saved);}catch{}
+ return authAppearance(backgroundDefault);
+}
+function rememberAppearance(meta){
+ const safe=authAppearance(meta),serialized=JSON.stringify(safe);
+ try{if(localStorage.getItem(appearanceCacheKey)!==serialized)localStorage.setItem(appearanceCacheKey,serialized);}catch{}
+ return safe;
+}
+let authTheme=restoredAppearance(),authThemeLastAttempt=0,authThemeChecking=false;
 function authAppearance(meta){
  const preset=presetOf(meta);
  return {preset:preset==='custom'?'classic':preset,opacity:Number.isInteger(meta?.opacity)?Math.max(0,Math.min(100,meta.opacity)):65,brightness:Number.isInteger(meta?.brightness)?Math.max(25,Math.min(120,meta.brightness)):85};
 }
-async function syncAuthTheme(force=false){
- if(state||!configured||document.hidden||authThemeChecking||!$('#auth-form'))return;
+async function syncAuthTheme(force=false,startup=false){
+ if(state||!configured||(!startup&&document.hidden)||authThemeChecking||(!startup&&!$('#auth-form')))return;
  const now=Date.now();if(!force&&now-authThemeLastAttempt<30000)return;
  authThemeChecking=true;authThemeLastAttempt=now;
  try{
   const result=await api('/auth-theme');
-  if(!state&&$('#auth-form')){authTheme=authAppearance(result.theme);applyGlobalBackground();}
+  if(!state&&(startup||$('#auth-form'))){authTheme=rememberAppearance(result.theme);applyGlobalBackground();}
  }catch{/* Appearance is optional: keep the current theme and never block login. */}
  finally{authThemeChecking=false;}
 }
@@ -729,6 +740,9 @@ function applyGlobalBackground(){
  const layer=$('#dashboard-background');
  if(!layer)return;
  if(preset)document.documentElement.dataset.seasonalTheme=preset;else delete document.documentElement.dataset.seasonalTheme;
+ const color=appearanceColors[preset]||'#141a1d';
+ document.documentElement.style?.setProperty('--startup-bg',color);
+ const themeColor=$('meta[name="theme-color"]');if(themeColor)themeColor.content=color;
  renderSeasonEffects($('#seasonal-background'),state?preset:'',meta.opacity,meta.brightness);
  renderSeasonEffects($('#seasonal-strip'),state?preset:'',meta.opacity,meta.brightness);
  renderSeasonEffects($('#auth-stage-effects'),state?'':preset,meta.opacity,meta.brightness);
@@ -762,7 +776,7 @@ function acceptBackground(meta){
  bgLastCheck=Date.now();
  const next=meta||backgroundDefault;
  if((next.revision||0)<(currentBackground().revision||0))return;
- state.background=next;applyGlobalBackground();if(page==='background'&&bgDraft)renderBackgroundPreview();
+ state.background=next;rememberAppearance(next);applyGlobalBackground();if(page==='background'&&bgDraft)renderBackgroundPreview();
 }
 function clearBackgroundDraft(){
  if(bgObjectUrl)URL.revokeObjectURL(bgObjectUrl);
@@ -1235,7 +1249,13 @@ setInterval(checkDayRollover,1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden){checkDayRollover();scheduleDayReset();if(['dashboard','attendance','request'].includes(page))lastRequestAttempt=0;}});
 window.addEventListener('focus',()=>{checkDayRollover();scheduleDayReset();});
 let lastRequestStatus='';setInterval(()=>{if(!state||page!=='request'||$('#modal-root').children.length)return;const signature=currentRequests().map(r=>r.id+':'+r.status).join('|');if(signature!==lastRequestStatus){lastRequestStatus=signature;renderPage();}},1000);
-async function boot(){try{localStorage.removeItem('wdbos-theme');localStorage.removeItem('wdbos-demo-v1');sessionStorage.removeItem('wdbos-demo');}catch{}if(navigator.onLine===false){renderAuth();toast('Koneksi internet diperlukan untuk login, absensi dan OTP.');return;}try{const h=await api('/health');configured=h.configured===true;}catch{configured=false;renderAuth();toast('Layanan belum dapat dihubungi. Coba lagi sebentar.');return;}if(!configured){renderAuth();return;}try{await refresh();}catch{renderAuth();}}
+function finishThemeStartup(){document.documentElement?.removeAttribute?.('data-theme-loading');}
+async function boot(){try{localStorage.removeItem('wdbos-theme');localStorage.removeItem('wdbos-demo-v1');sessionStorage.removeItem('wdbos-demo');}catch{}if(navigator.onLine===false){renderAuth();toast('Koneksi internet diperlukan untuk login, absensi dan OTP.');return;}try{const h=await api('/health');configured=h.configured===true;}catch{configured=false;renderAuth();toast('Layanan belum dapat dihubungi. Coba lagi sebentar.');return;}if(!configured){renderAuth();return;}try{await refresh();}catch{
+  // Do not paint Classic Glass and then replace it when the public theme arrives.
+  // A slow or unavailable appearance service must not block the login form indefinitely.
+  let timer;try{await Promise.race([syncAuthTheme(true,true),new Promise(resolve=>{timer=setTimeout(resolve,2500);})]);}finally{clearTimeout(timer);}
+  if(!state)renderAuth();
+ }}
 
 boot();
 
@@ -1318,5 +1338,5 @@ setInterval(()=>{updateManagerDisplays();syncManagerCodes().catch(()=>{});},1000
 setInterval(()=>{if(state&&!demo&&Date.now()>=requestBackoffUntil&&Date.now()-lastRequestAttempt>=requestPollDelay())refreshRequests().catch(()=>{});},1000);
 
 setInterval(()=>{if(state)void syncBackground();else void syncAuthTheme();},1000);
-document.addEventListener('visibilitychange',()=>{document.documentElement.toggleAttribute('data-scene-paused',document.hidden);if(!document.hidden){applyGlobalBackground();if(state)void syncBackground(true);else void syncAuthTheme();}else updateBackgroundVideo();});
+document.addEventListener('visibilitychange',()=>{document.documentElement.toggleAttribute('data-scene-paused',document.hidden);if(!document.hidden){if(state||$('#auth-form'))applyGlobalBackground();if(state)void syncBackground(true);else void syncAuthTheme();}else updateBackgroundVideo();});
 window.addEventListener('focus',()=>{if(state){if(Date.now()-bgLastCheck>=15000)void syncBackground(true);}else void syncAuthTheme();});

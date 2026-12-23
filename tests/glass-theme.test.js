@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import vm from 'node:vm';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {transform} from 'esbuild';
@@ -29,7 +30,8 @@ test('dark-only startup ignores old light preferences and removes the mode switc
  const [html,app,style,glass,seasonal,offline,manifest,sw]=await Promise.all(['index.html','app.js','style.css','glass.css','seasonal-themes.css','offline.html','manifest.webmanifest','sw.js'].map(read));
  assert.match(html,/<html[^>]+data-theme="dark"/);
  assert.match(html,/<meta name="color-scheme" content="dark">/);
- assert(!html.includes('localStorage.getItem'));
+ assert(!html.includes("getItem('wdbos-theme')"));
+ assert(html.includes("getItem('otp-public-appearance-v1')"));
  assert(!app.includes('themeBtn')&&!app.includes('data-action="theme"')&&!app.includes("case'theme'"));
  assert(!app.includes("getItem('wdbos-theme')"));
  for(const css of [style,glass,seasonal]){
@@ -38,8 +40,8 @@ test('dark-only startup ignores old light preferences and removes the mode switc
  }
  assert(glass.includes('color-scheme:dark')&&!seasonal.includes('--fest-light-'));
  assert(offline.includes('data-theme="dark"')&&offline.includes('background:#111d31'));
- assert.equal(JSON.parse(manifest).theme_color,'#111d31');
- assert.equal(JSON.parse(manifest).background_color,'#111d31');
+ assert.equal(JSON.parse(manifest).theme_color,'#141a1d');
+ assert.equal(JSON.parse(manifest).background_color,'#141a1d');
  assert(sw.includes('otp-request-offline-v2'));
 });
 test('dark surfaces keep roster tables within the available width and header buttons centered',async()=>{
@@ -108,4 +110,18 @@ test('auth decoration stays in separate stage and mobile strip and respects redu
  assert.match(css,/#auth-stage-effects\{inset:0;overflow:hidden\}/);
  assert.match(css,/#auth-mini-scene:not\(\[hidden\]\)\{display:block;position:relative/);
  assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.auth-stage \.auth-emblem img/);
+});
+
+test('prepaint startup restores only trusted public themes before external stylesheet requests',async()=>{
+ const html=await read('index.html');
+ const script=html.match(/<script>([\s\S]*?)<\/script>/)[1];
+ assert(html.indexOf('<script>')<html.indexOf('href="/style.css'));
+ assert(html.includes('data-theme-loading')&&html.includes(':not([data-seasonal-theme]) body{background:#141a1d'));
+ for(const value of [{preset:'christmas',opacity:80,brightness:90},{preset:'eid'},{preset:'classic'},{preset:'light'},{preset:'custom',mediaId:'secret'},{preset:'__proto__'},null]){
+  const meta={content:'#141a1d'},root={dataset:{theme:'dark'},style:{setProperty(){}}};
+  vm.runInNewContext(script,{localStorage:{getItem:()=>JSON.stringify(value)},document:{documentElement:root,querySelector:()=>meta}});
+  assert.equal(root.dataset.theme,'dark');
+  if(['christmas','eid','classic'].includes(value?.preset)){assert.equal(root.dataset.seasonalTheme,value.preset);assert.notEqual(meta.content,'#141a1d');}
+  else {assert.equal(root.dataset.seasonalTheme,undefined);assert.equal(meta.content,'#141a1d');}
+ }
 });

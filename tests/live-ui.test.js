@@ -507,3 +507,25 @@ test('login and registration share current public appearance without replacing f
  await vm.runInContext('syncAuthTheme(true)',ctx);
  assert.equal(vm.runInContext('document.documentElement.dataset.seasonalTheme',ctx),'classic');
 });
+
+test('fresh unauthenticated boot waits for authoritative appearance before first login paint',async()=>{
+ const ctx=await context();
+ vm.runInContext(`
+  globalThis.navigator={onLine:true};
+  globalThis.saved={};
+  globalThis.localStorage={getItem:k=>saved[k]||null,setItem:(k,v)=>saved[k]=v,removeItem:k=>delete saved[k]};
+  globalThis.sessionStorage={removeItem(){}};
+  document.querySelector=()=>null;
+  globalThis.paints=[];renderAuth=()=>paints.push(authTheme.preset);
+  refresh=async()=>{throw Object.assign(new Error('login'),{status:401})};
+  api=async path=>path==='/health'?{configured:true}:await new Promise(resolve=>{globalThis.deliverTheme=resolve});
+  globalThis.bootDone=boot();
+ `,ctx);
+ for(let i=0;i<5;i++)await vm.runInContext('Promise.resolve()',ctx);
+ assert.equal(vm.runInContext('paints.length',ctx),0);
+ vm.runInContext("deliverTheme({theme:{preset:'christmas',opacity:80,brightness:85,mediaId:'private'}})",ctx);
+ await vm.runInContext('bootDone',ctx);
+ assert.equal(vm.runInContext('paints.join(",")',ctx),'christmas');
+ assert.equal(vm.runInContext('restoredAppearance().preset',ctx),'christmas');
+ assert.equal(vm.runInContext("Object.keys(JSON.parse(saved[appearanceCacheKey])).sort().join(',')",ctx),'brightness,opacity,preset');
+});
