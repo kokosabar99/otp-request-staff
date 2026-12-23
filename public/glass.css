@@ -355,7 +355,7 @@
  border-radius:999px;
  box-shadow:inset 0 1px var(--glass-highlight),0 2px 5px var(--liquid-depth);
 }
-:root[data-theme] .btn:not(.primary):not(.danger):not(:disabled):not(.auto-approve):not(.range-selected){
+:root[data-theme] .btn:not(.primary):not(.danger):not(:disabled):not(.auto-approve):not(.range-selected):not(.permission-choice-button[aria-pressed="true"]){
  background:linear-gradient(155deg,var(--liquid-shine),transparent 72%),var(--surface);
  border-color:var(--field-rim);
 }
@@ -705,4 +705,18 @@
 @media(max-width:350px){
  :root[data-theme] .app-chrome .header-inner{flex-wrap:wrap;justify-content:center;height:auto;row-gap:6px;padding-block:8px}
  :root[data-theme] .app-chrome .header-right{justify-content:center}
+}
+
+/* Preserve the chosen permission color above the generic liquid-glass button style. */
+:root[data-theme] .btn.permission-choice-button[aria-pressed="true"]:not(:disabled){
+ background:linear-gradient(145deg,#f7e4b7,#e2b964);
+ color:#30230f;border-color:#f6df9f;
+ box-shadow:inset 0 1px #fff8,0 0 0 1px #e1b45c,0 4px 12px #0003;
+}
+:root[data-theme] .btn.permission-choice-button[aria-pressed="true"]:not(:disabled):hover{
+ background:linear-gradient(145deg,#fff0cb,#e8c171);
+ border-color:#fff0c0;color:#30230f;
+}
+:root[data-theme] .btn.permission-choice-button[aria-pressed="true"]:not(:disabled) svg{
+ color:currentColor;
 }
