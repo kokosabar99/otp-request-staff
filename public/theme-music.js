@@ -3,8 +3,9 @@ const tracks=Object.freeze({
  christmas:'christmas','new-year':'new-year','lunar-new-year':'lunar-new-year',
  eid:'eid',independence:'independence',classic:'classic',custom:'classic'
 });
-export function createThemeMusic({storage,makeAudio=()=>new Audio(),onChange=()=>{}}={}){
+export function createThemeMusic({storage,makeAudio=()=>new Audio(),onChange=()=>{},foreground=true}={}){
  let user=null,track=null,player=null,wanted=false,status='off',attempt=0;
+ let visible=!!foreground;
  const key=()=>`otp-theme-music:v1:${user}`;
  const snapshot=()=>({active:status==='playing'||status==='starting',status,wanted,track});
  const notify=()=>onChange(snapshot());
@@ -17,15 +18,15 @@ export function createThemeMusic({storage,makeAudio=()=>new Audio(),onChange=()=
   }
  }
  function play(){
-  if(!user||!wanted||!track)return;
+  if(!user||!wanted||!track||!visible){if(user&&wanted){status='paused';notify();}return;}
   const token=++attempt;
   status='starting';notify();
   try{
    if(!player){player=makeAudio();player.loop=true;player.preload='none';try{player.volume=.23;}catch{}}
-   const path=`/assets/music/${track}.mp3?v=1`;
+   const path=`/assets/music/${track}.mp3?v=2`;
    if(player.getAttribute('src')!==path)player.src=path;
    const current=player;
-   const reflects=()=>token===attempt&&current===player&&wanted;
+   const reflects=()=>token===attempt&&current===player&&wanted&&visible;
    current.onerror=()=>{if(reflects()){status='unavailable';notify();}};
    // Invoke synchronously from the click handler to support mobile user-gesture policies.
    Promise.resolve(player.play()).then(()=>{
@@ -49,11 +50,19 @@ export function createThemeMusic({storage,makeAudio=()=>new Audio(),onChange=()=
  }
  function toggle(){
   if(!user)return;
-  if(status==='playing'||status==='starting'){
+  if(status==='playing'||status==='starting'||status==='paused'){
    wanted=false;save();pause();notify();
   }else{
    wanted=true;save();play();
   }
  }
- return {setContext,toggle,snapshot};
+ function setForeground(active){
+  const next=!!active;
+  if(next===visible)return;
+  visible=next;
+  if(!visible){
+   pause();status=user&&wanted?'paused':'off';notify();
+  }else if(user&&wanted)play();
+ }
+ return {setContext,toggle,setForeground,snapshot};
 }

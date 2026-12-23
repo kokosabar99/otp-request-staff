@@ -36,7 +36,13 @@ let attendanceServerOffset=0;
 function acceptAttendanceTime(serverTime){if(Number.isFinite(serverTime))attendanceServerOffset=serverTime-Date.now();}
 function attendanceNow(){return new Date(Date.now()+attendanceServerOffset);}
 let demo=false,configured=false,state=null,page='dashboard',search='',recap=[],from=today(),to=today(),authMode='login',lastFocus=null,leaveView='current';
-const themeMusic=createThemeMusic({storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},onChange:updateMusicButton});
+const themeMusic=createThemeMusic({storage:{getItem:key=>localStorage.getItem(key),setItem:(key,value)=>localStorage.setItem(key,value)},onChange:updateMusicButton,foreground:!document.hidden&&document.hasFocus?.()!==false});
+function syncMusicForeground(){themeMusic.setForeground(!document.hidden&&document.hasFocus?.()!==false);}
+document.addEventListener('visibilitychange',syncMusicForeground);
+window.addEventListener('blur',()=>themeMusic.setForeground(false));
+window.addEventListener('focus',syncMusicForeground);
+window.addEventListener('pagehide',()=>themeMusic.setForeground(false));
+window.addEventListener('pageshow',syncMusicForeground);
 function musicButtonInfo(){
  const {active,status}=themeMusic.snapshot();
  return {active,label:active?'Matikan musik tema':status==='blocked'?'Putar musik tema (ketuk untuk memulai)':status==='unavailable'?'Putar ulang musik tema':'Hidupkan musik tema',glyph:active?'music':'musicOff'};

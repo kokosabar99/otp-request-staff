@@ -1,7 +1,15 @@
-"""Render original, loopable seasonal instrumental arrangements into compact MP3s.
-Requires Python 3, numpy and ffmpeg; not needed during Cloudflare builds.
+"""Fresh festive arrangements for OTP Request.
+
+Uses system FluidSynth + TimGM6mb General MIDI soundfont (not distributed with
+this project). Requires libfluidsynth, a compatible GM soundfont, NumPy, ffmpeg.
+Set OTP_SOUNDFONT to use a different local GM soundfont. The traditional
+Jingle Bells (James Lord Pierpont, 1857) and Auld Lang Syne melodies are public
+domain; all other melodies and all arrangements here are original.
 """
 from pathlib import Path
+import ctypes as C
+import ctypes.util
+import os
 import numpy as np
 import subprocess
 import tempfile
@@ -10,113 +18,176 @@ import wave
 RATE=32000
 DEST=Path(__file__).resolve().parent.parent/'public/assets/music'
 DEST.mkdir(parents=True,exist_ok=True)
-rng=np.random.default_rng(2312)
+FONT=os.environ.get('OTP_SOUNDFONT','/usr/share/sounds/sf2/TimGM6mb.sf2')
+lib=C.CDLL(ctypes.util.find_library('fluidsynth') or 'libfluidsynth.so.3')
+P=C.c_void_p
+I=C.c_int
+D=C.c_double
+S=C.c_char_p
+def bind(name,args,ret=I):
+ f=getattr(lib,name);f.argtypes=args;f.restype=ret;return f
+new_settings=bind('new_fluid_settings',[],P)
+setnum=bind('fluid_settings_setnum',[P,S,D])
+new_synth=bind('new_fluid_synth',[P],P)
+sfload=bind('fluid_synth_sfload',[P,S,I])
+select=bind('fluid_synth_program_select',[P,I,I,I,I])
+noteon=bind('fluid_synth_noteon',[P,I,I,I])
+noteoff=bind('fluid_synth_noteoff',[P,I,I])
+cc=bind('fluid_synth_cc',[P,I,I,I])
+write=bind('fluid_synth_write_s16',[P,I,P,I,I,P,I,I])
+delete_synth=bind('delete_fluid_synth',[P],None)
+delete_settings=bind('delete_fluid_settings',[P],None)
 
-# Eight two-beat melody phrases; each number is a MIDI pitch, zero is a rest.
-# Each arrangement and harmony were written for this project.
-themes={
- 'christmas':(96,[60,57,53,55,60,57,53,55],
-  [[76,79,81,79],[76,72,74,76],[77,81,84,81],[79,74,71,0],
-   [76,79,84,83],[81,76,74,72],[77,76,74,69],[71,74,72,0]],'bell'),
- 'new-year':(120,[60,55,57,53,60,55,57,55],
-  [[72,76,79,84],[83,79,74,79],[81,84,88,84],[81,77,79,0],
-   [84,79,76,79],[83,86,83,79],[81,84,81,76],[74,79,84,0]],'sparkle'),
- 'lunar-new-year':(108,[62,59,55,57,62,59,55,57],
-  [[74,76,78,81],[83,81,78,76],[74,71,74,79],[76,78,81,0],
-   [86,83,81,78],[76,78,81,83],[79,76,74,71],[76,81,74,0]],'pluck'),
- 'eid':(100,[62,58,60,57,62,58,60,57],
-  [[74,76,77,81],[82,81,77,74],[76,79,81,79],[73,76,81,0],
-   [77,76,74,69],[70,74,77,82],[79,77,76,72],[73,76,74,0]],'oud'),
- 'independence':(112,[60,55,53,60,57,53,55,60],
-  [[72,76,79,79],[74,79,83,79],[77,81,84,81],[76,79,84,0],
-   [81,84,88,84],[81,77,72,77],[74,79,83,86],[84,79,72,0]],'brass'),
- 'classic':(76,[60,57,53,55,64,57,53,55],
-  [[72,0,76,79],[76,0,72,0],[69,72,77,0],[74,0,71,0],
-   [76,79,83,0],[72,0,69,76],[77,72,69,0],[71,74,72,0]],'piano')
+# Every list contains one measure with (pitch, beats); bare pitches = one beat.
+def bars(*rows):
+ return [[(x,1) if isinstance(x,int) else x for x in row] for row in rows]
+jingle=bars(
+ [76,76,(76,2)],[76,76,(76,2)],[76,79,72,74],[(76,4)],
+ [77,77,77,77],[77,76,76,(76,.5),(76,.5)],[76,74,74,76],[(74,2),(79,2)],
+ [76,76,(76,2)],[76,76,(76,2)],[76,79,72,74],[(76,4)],
+ [77,77,77,77],[77,76,76,(76,.5),(76,.5)],[79,79,77,74],[(72,4)])
+auld=bars(
+ [(72,1.5),(72,.5),72,76],[(74,1.5),(72,.5),74,76],[(72,1.5),(72,.5),76,79],[(81,3),81],
+ [(79,1.5),(76,.5),76,72],[(74,1.5),(72,.5),74,76],[(72,1.5),(69,.5),69,67],[(72,3),67],
+ [(81,1.5),(79,.5),76,76],[(72,1.5),(74,.5),72,74],[(81,1.5),(79,.5),76,76],[(79,3),81],
+ [(79,1.5),(76,.5),76,72],[(74,1.5),(72,.5),74,76],[(72,1.5),(69,.5),69,67],[(72,3),67])
+imlek=bars(
+ [74,(76,.5),(78,.5),81,78],[76,(74,.5),(71,.5),74,76],[(78,.5),(81,.5),83,81,78],[76,74,(69,2)],
+ [74,76,(78,.5),(81,.5),86],[83,81,78,76],[74,71,74,78],[(76,2),74,0],
+ [86,(83,.5),(81,.5),78,81],[83,81,78,76],[74,76,78,81],[(83,2),81,78],
+ [81,83,86,88],[86,83,81,78],[(76,.5),(78,.5),81,76,74],[(74,4)])
+eid=bars(
+ [74,(76,.5),(77,.5),81,77],[76,74,(70,.5),(74,.5),77],[79,(77,.5),(76,.5),74,76],[73,76,(81,2)],
+ [82,81,(77,.5),(76,.5),74],[77,74,70,74],[76,79,81,79],[76,73,(74,2)],
+ [(81,.5),(82,.5),84,82,81],[77,81,(82,.5),(81,.5),77],[79,81,84,79],[76,73,(81,2)],
+ [86,(84,.5),(82,.5),81,77],[82,81,77,74],[76,79,(77,.5),(76,.5),73],[(74,4)])
+march=bars(
+ [(72,.5),(76,.5),79,79,84],[83,79,74,79],[77,(81,.5),(84,.5),81,77],[76,79,(84,2)],
+ [81,84,88,84],[81,77,72,77],[74,79,83,86],[(84,3),79],
+ [84,(84,.5),(83,.5),81,79],[77,81,84,86],[88,86,(84,.5),(83,.5),81],[79,76,(72,2)],
+ [81,(84,.5),(88,.5),86,84],[81,77,84,81],[79,83,86,88],[(84,4)])
+classic=bars(
+ [72,76,79,83],[81,76,72,76],[69,72,76,77],[74,71,79,0],
+ [76,79,83,79],[72,76,81,84],[81,77,72,69],[71,74,(72,2)],
+ [84,83,79,76],[81,79,76,72],[77,76,72,69],[74,79,83,0],
+ [76,79,84,83],[81,76,72,76],[77,74,71,67],[(72,4)])
+# GM program numbers are zero-based. Chords: root MIDI, quality.
+CMA=(60,'maj'); FMA=(53,'maj'); GMA=(55,'maj'); G7=(55,'7'); AM=(57,'min'); DM=(62,'min')
+D=(62,'maj'); B=(59,'min'); G=(55,'maj'); A=(57,'maj'); BB=(58,'maj')
+THEMES={
+ 'christmas':(138,jingle,[CMA,CMA,CMA,CMA,FMA,CMA,G7,G7,CMA,CMA,CMA,CMA,FMA,CMA,G7,CMA],(9,56,1,33,48),'christmas'),
+ 'new-year':(126,auld,[CMA,GMA,CMA,FMA,CMA,GMA,AM,CMA,FMA,CMA,FMA,GMA,CMA,GMA,AM,CMA],(56,11,1,34,49),'party'),
+ 'lunar-new-year':(144,imlek,[D,B,G,A,D,B,G,A,D,B,G,A,D,B,G,D],(107,73,106,33,48),'lunar'),
+ 'eid':(132,eid,[DM,BB,(60,'maj'),A,DM,BB,(60,'maj'),A,DM,BB,(60,'maj'),A,DM,BB,A,DM],(24,75,104,32,48),'eid'),
+ 'independence':(134,march,[CMA,GMA,FMA,CMA,AM,FMA,G7,CMA,AM,FMA,G7,CMA,AM,FMA,G7,CMA],(56,60,61,58,48),'march'),
+ 'classic':(112,classic,[CMA,AM,FMA,G7,(64,'min'),AM,FMA,G7,CMA,AM,FMA,G7,(64,'min'),AM,FMA,CMA],(0,11,26,33,4),'jazz')
 }
-minor={57,59,62,64}
-def tone(pitch,seconds,kind):
- n=max(1,int(seconds*RATE));t=np.arange(n)/RATE
- f=440*2**((pitch-69)/12);p=2*np.pi*f*t
- atk=.015;dec=.9
- if kind=='bell':
-  z=np.sin(p)+.35*np.sin(2.01*p)+.19*np.sin(3.99*p)+.08*np.sin(6.02*p);dec=4.2;atk=.004
- elif kind=='sparkle':
-  z=np.sin(p)+.35*np.sin(2*p)+.14*np.sin(3*p)+.08*np.sin(5.03*p);dec=2.7;atk=.012
- elif kind in ('pluck','oud'):
-  z=np.sin(p)+.36*np.sin(2*p)+.26*np.sin(3*p)+.16*np.sin(4*p)+.08*np.sin(6*p);dec=5.1;atk=.006
-  z+=.12*np.sin(p*1.003);z*=1+.05*np.sin(t*30)
- elif kind=='flute':
-  p+=.38*np.sin(2*np.pi*5.3*t);z=np.sin(p)+.16*np.sin(2*p)+.04*np.sin(3*p);dec=.25;atk=.065
- elif kind=='brass':
-  p+=.10*np.sin(2*np.pi*4.5*t);z=np.sin(p)+.45*np.sin(2*p)+.24*np.sin(3*p)+.13*np.sin(4*p);dec=.7;atk=.045
- elif kind=='pad':
-  z=.7*np.sin(p)+.24*np.sin(2*p)+.09*np.sin(3*p)+.15*np.sin(p*1.003);dec=.3;atk=.13
- elif kind=='bass':
-  z=np.sin(p)+.18*np.sin(2*p);dec=1.25;atk=.025
- else:
-  z=np.sin(p)+.25*np.sin(2*p)+.10*np.sin(3.01*p);dec=2.9;atk=.009
- env=np.minimum(t/atk,1)*np.exp(-dec*t)*np.minimum((seconds-t)/.09,1)
- return z*env
 
-def drum(seconds,kind):
- t=np.arange(int(seconds*RATE))/RATE
- noise=rng.uniform(-1,1,len(t));soft=np.convolve(noise,np.ones(8)/8,mode='same')
- if kind=='kick':return np.sin(2*np.pi*(53*t+3.4*(1-np.exp(-t*38))))*np.exp(-t*14)
- if kind=='snare':return (.72*soft+.22*np.sin(2*np.pi*175*t))*np.exp(-t*19)
- if kind=='gong':return (.55*np.sin(2*np.pi*116*t)+.25*np.sin(2*np.pi*173*t)+.15*np.sin(2*np.pi*241*t))*np.exp(-t*2)
- if kind=='firework':return (.62*soft+.15*noise)*np.exp(-t*3.7)*np.minimum(t/.025,1)
- return (noise-soft)*np.exp(-t*36)*.38
-
-def render(name,bpm,roots,melody,lead):
- beat=60/bpm;bar=4*beat;length=round(8*bar*RATE)
- out=np.zeros(length)
- def add(z,time,gain):
-  # Circular placement for natural reverb tails at the loop boundary.
-  indices=(np.arange(len(z))+round(time*RATE))%length
-  np.add.at(out,indices,z*gain)
- def note(p,time,sec,kind,gain):
-  if p:add(tone(p,sec,kind),time,gain)
- for b,(root,phrase) in enumerate(zip(roots,melody)):
-  start=b*bar
-  third=3 if root in minor else 4
-  if name=='eid':third=3 if root==62 else 4
+def render(name,bpm,melody,harmony,programs,style):
+ beat=60/bpm
+ duration=4*len(melody)*beat
+ events=[]
+ def add(ch,pitch,start,dur,vel):
+  if pitch<=0:return
+  st=max(0,round(start*beat*RATE));en=max(st+1,round((start+dur)*beat*RATE))
+  events.append((st,1,ch,pitch,vel));events.append((en,0,ch,pitch,0))
+ def hit(p,start,vel=65):add(9,p,start,.09,vel)
+ for b,(phrase,(root,q)) in enumerate(zip(melody,harmony)):
+  t=b*4;third=3 if q=='min' else 4
   chord=[root,root+third,root+7]
-  if name=='lunar-new-year':chord=[root,root+7,root+12]
-  for p in chord:note(p-12,start,bar*.99,'pad',.045)
+  if q=='7':chord.append(root+10)
+  # Melody with syncopation, a second instrument, and answering notes.
+  at=t
+  for i,(pitch,beats) in enumerate(phrase):
+   if pitch:
+    add(0,pitch,at,beats*.88,92 if i==0 else 83)
+    if style in ('christmas','march','party') and (b>=8 or i==0):
+     add(1,pitch-12,at,beats*.80,53 if style=='christmas' else 67)
+    elif style in ('lunar','eid','jazz') and (i%2==0 or b>=8):
+     add(1,pitch if style=='eid' else pitch-12,at+.04,beats*.72,58)
+   at+=beats
+  # Warm backing, moving acoustic bass and rhythmic piano/string chords.
+  for p in chord[:3]:add(4,p-12,t,3.8,40 if style!='march' else 48)
   for i in range(4):
-   p=chord[i%len(chord)]
-   note(p,start+(i+.5)*beat,.58*beat,'piano' if name!='eid' else 'oud',.065)
-   note(phrase[i],start+i*beat,beat*(1.5 if lead in ('bell','piano') else .93),lead,.16)
-   if phrase[i] and name in ('eid','lunar-new-year') and i%2==0:
-    note(phrase[i]-12,start+(i+.5)*beat,beat*.45,'flute',.067)
-   note(root-24 if i%2==0 else root-17,start+i*beat,beat*.9,'bass',.095)
-  if name=='christmas':
-   for i in range(8):add(drum(.12,'shaker'),start+i*beat/2,.065 if i%2==0 else .04)
-   note(root+24,start,beat,'bell',.047)
-  elif name=='new-year':
-   for i in range(4):add(drum(.3,'kick'),start+i*beat,.092)
-   for i in [1,3]:add(drum(.21,'snare'),start+i*beat,.095)
-   if b in [0,3,7]:add(drum(.95,'firework'),start+beat*2.7,.10)
-  elif name=='lunar-new-year':
-   if b in [0,4,7]:add(drum(1.5,'gong'),start,.12)
-   for i in [0,2,3.5]:add(drum(.23,'kick'),start+i*beat,.065)
-  elif name=='eid':
-   for i in [0,1.5,2.5,3]:add(drum(.23,'kick' if i in [0,2.5] else 'snare'),start+i*beat,.078)
-  elif name=='independence':
+   bass=root-24 if i%2==0 else root-17
+   add(3,bass,t+i,.82,76 if i%2==0 else 64)
+  for i,off in enumerate([.5,1.5,2.5,3.5]):
+   for p in chord:
+    add(2,p,t+off,.34 if style!='jazz' else .43,48 if i%2==0 else 57)
+  # Subtle lead fills and rhythmic percussion vary between celebrations.
+  if style=='christmas':
+   for i in range(8):hit(54,t+i*.5,56 if i%2==0 else 38)
+   for i in [0,2]:hit(36,t+i,70)
+   for i in [1,3]:hit(38,t+i,56)
+   if b%4==3:hit(53,t+3.5,58)
+  elif style=='party':
+   for i in range(4):hit(36,t+i,84);hit(42,t+i+.5,55)
+   for i in [1,3]:hit(39,t+i,85);hit(38,t+i,65)
+   if b in [0,4,8,12,15]:hit(49,t,74);add(2,root+24,t,1,70)
+  elif style=='lunar':
+   for off,vel in [(0,95),(1.5,70),(2,88),(3,74),(3.5,65)]:hit(41,t+off,vel)
+   for off in [.5,1,2.5,3.75]:hit(56,t+off,65)
+   if b%4==0:hit(49,t,88)
+  elif style=='eid':
+   for off,p,vel in [(0,64,84),(.75,63,58),(1.5,62,73),(2,64,81),(2.75,63,56),(3.25,62,72),(3.5,54,62)]:hit(p,t+off,vel)
+   if b%4==3:hit(54,t+3.75,72)
+  elif style=='march':
    for i in range(4):
-    add(drum(.25,'kick' if i%2==0 else 'snare'),start+i*beat,.11)
-    add(drum(.12,'snare'),start+(i+.5)*beat,.043)
-   for p in chord:note(p+12,start,beat*.75,'brass',.04)
- # Short circular room reflections; conservative peak and no clicks at the seam.
- out=out+.17*np.roll(out,int(.085*RATE))+.1*np.roll(out,int(.163*RATE))
- out=np.tanh(out*1.7);out*=.74/max(.74,np.max(np.abs(out)))
- pcm=np.round(out*32767).astype('<i2').tobytes()
+    hit(36 if i%2==0 else 38,t+i,90 if i%2==0 else 80)
+    hit(40,t+i+.5,54)
+   if b%4==3:
+    for off in [3.25,3.5,3.75]:hit(38,t+off,75)
+    hit(49,t,78)
+  else:
+   hit(36,t,62);hit(36,t+2,57);hit(37,t+1,49);hit(37,t+3,49)
+   for i in range(8):hit(42,t+i*.5,34 if i%2 else 45)
+ # Render a stereo instrumental with FluidSynth using licensed local GM samples.
+ settings=new_settings();setnum(settings,b'synth.sample-rate',RATE);setnum(settings,b'synth.gain',.65)
+ synth=new_synth(settings)
+ try:
+  sf=sfload(synth,os.fsencode(FONT),1)
+  if sf<0:raise RuntimeError('Cannot load GM soundfont: '+FONT)
+  for ch,program in enumerate(programs):
+   if select(synth,ch,sf,0,program)<0:raise RuntimeError(f'GM program {program} unavailable')
+   cc(synth,ch,7,[110,88,89,98,82][ch]);cc(synth,ch,10,[64,84,41,64,58][ch])
+  select(synth,9,sf,128,0);cc(synth,9,7,94)
+  frames=round(duration*RATE);out=np.zeros((frames,2),np.int16)
+  at=0
+  def block(end):
+   nonlocal at
+   end=min(end,frames)
+   if end<=at:return
+   buf=out[at:end];addr=C.c_void_p(buf.ctypes.data)
+   write(synth,end-at,addr,0,2,addr,1,2);at=end
+  for pos,on,ch,p,v in sorted(events):
+   block(pos)
+   if pos>=frames:break
+   if on:noteon(synth,ch,p,v)
+   else:noteoff(synth,ch,p)
+  block(frames)
+ finally:
+  delete_synth(synth);delete_settings(settings)
+ mono=out.astype(np.float64).mean(axis=1)/32768
+ # New-year sparkles: small, quiet crackling bursts, behind the band.
+ if style=='party':
+  rng=np.random.default_rng(2027)
+  for bar in [0,4,8,12,15]:
+   pos=int((bar*4+3.0)*beat*RATE);length=min(int(.65*RATE),len(mono)-pos)
+   if length<=0:continue
+   t=np.arange(length)/RATE;noise=rng.normal(0,1,length)
+   filtered=np.convolve(noise,np.ones(6)/6,mode='same')
+   mono[pos:pos+length]+=.025*filtered*np.minimum(t/.02,1)*np.exp(-5*t)
+ # Smooth first and last 25ms to avoid clicks on autoplay loops.
+ ramp=int(.025*RATE)
+ mono[:ramp]*=np.linspace(0,1,ramp);mono[-ramp:]*=np.linspace(1,0,ramp)
+ mono=np.tanh(mono*1.35);mono*=.83/max(.001,np.max(np.abs(mono)))
+ pcm=np.round(mono*32767).astype('<i2').tobytes()
  with tempfile.TemporaryDirectory() as temp:
   wav=Path(temp)/'track.wav'
   with wave.open(str(wav),'wb') as f:
    f.setnchannels(1);f.setsampwidth(2);f.setframerate(RATE);f.writeframes(pcm)
-  subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(wav),'-c:a','libmp3lame','-b:a','40k','-ar','32000','-ac','1','-map_metadata','-1',str(DEST/(name+'.mp3'))],check=True)
+  subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-i',str(wav),'-c:a','libmp3lame','-b:a','48k','-ar','32000','-ac','1','-map_metadata','-1',str(DEST/(name+'.mp3'))],check=True)
+ print(f'{name}: {duration:.1f}s, {(DEST/(name+".mp3")).stat().st_size} bytes',flush=True)
 
 if __name__=='__main__':
- for name,data in themes.items():render(name,*data)
+ for name,data in THEMES.items():render(name,*data)
