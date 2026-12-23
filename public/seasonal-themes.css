@@ -409,3 +409,58 @@
 .schedule-modal-feature small{font-size:12px;margin-top:3px}
 @media(max-width:520px){.theme-apply-options .background-actions{grid-template-columns:1fr}.schedule-heading{align-items:flex-start}.theme-schedule-card{padding:12px}}
 @media(prefers-reduced-motion:reduce){.season-card:hover .premium-thumbnail-art{transform:translate(-50%,-50%);transition:none}}
+
+/* Authentication: same global palette and locally cached seasonal artwork as the
+   dashboard. The scene has its own layout space, never overlays the form. */
+:root[data-theme][data-seasonal-theme] .auth-layout{
+ background:var(--glass-background);isolation:isolate;
+}
+:root[data-theme][data-seasonal-theme] .auth-form{
+ position:relative;z-index:1;backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+:root[data-theme][data-seasonal-theme] .auth-form .btn.primary{
+ background:linear-gradient(115deg,#f5e3b8,var(--fest-accent));color:#231b0b;border-color:var(--fest-accent);
+}
+:root[data-theme][data-seasonal-theme] .auth-form .link-btn{color:var(--fest-accent)}
+.auth-story>.brand,.auth-story-copy{position:relative;z-index:1}
+.auth-stage{position:relative;flex:1;min-height:310px;display:grid;place-items:center;isolation:isolate;margin:14px 0 2px}
+.auth-stage .auth-emblem{
+ position:relative;left:auto;top:auto;translate:none;width:clamp(155px,46%,340px);
+ z-index:1;box-shadow:0 0 0 10px #ffffff0a,0 20px 48px #080d1852,inset 0 0 40px #ffffff09;
+}
+.auth-stage .auth-emblem::after{
+ content:"";position:absolute;inset:-12px;border-radius:50%;border:1px solid transparent;
+ border-top-color:var(--fest-accent,#e3c991);border-right-color:#ffffff26;pointer-events:none;
+ animation:auth-orbit 20s linear infinite;
+}
+.auth-stage .auth-emblem img{animation:auth-logo-float 7s ease-in-out infinite}
+@keyframes auth-orbit{to{transform:rotate(360deg)}}
+@keyframes auth-logo-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
+#auth-stage-effects{inset:0;overflow:hidden}
+#auth-stage-effects .scene-rail{width:23%;top:8%;bottom:8%;gap:12px}
+#auth-stage-effects .scene-rail-0{left:0}
+#auth-stage-effects .scene-rail-1{right:0}
+#auth-stage-effects .scene-ornament{width:100%;max-width:142px;max-height:142px}
+#auth-stage-effects .scene-ornament:nth-child(2){max-width:112px}
+#auth-stage-effects .scene-particle{font-size:min(var(--size),22px)}
+#auth-mini-scene{display:none}
+@media(min-width:901px) and (max-height:700px){
+ .auth-stage{min-height:230px}
+ .auth-stage .auth-emblem{width:clamp(140px,37dvh,250px)}
+ #auth-stage-effects .scene-ornament{max-width:102px;max-height:102px}
+ #auth-stage-effects .scene-ornament:nth-child(2){max-width:80px}
+}
+@media(max-width:900px){
+ .auth-form-side{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;
+ padding:max(20px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+ #auth-mini-scene:not([hidden]){display:block;position:relative;inset:auto;flex-shrink:0;width:100%;max-width:468px;height:88px}
+ #auth-mini-scene .scene-rail{top:2px;bottom:2px;width:50%;gap:3px}
+ #auth-mini-scene .scene-ornament{width:44%;max-width:79px;max-height:79px}
+ #auth-mini-scene .scene-ornament>span{max-width:76px;width:100%}
+ #auth-mini-scene .scene-particle{font-size:min(var(--size),13px)}
+ :root[data-theme][data-seasonal-theme] .auth-form{border-radius:24px}
+}
+:root[data-scene-paused] .auth-emblem img,:root[data-scene-paused] .auth-emblem::after{animation-play-state:paused!important}
+@media(prefers-reduced-motion:reduce){
+ .auth-stage .auth-emblem img,.auth-stage .auth-emblem::after{animation:none!important}
+}

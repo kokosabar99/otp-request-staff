@@ -101,3 +101,11 @@ test('hidden toast is truly invisible rather than translated into the mobile nav
  assert.match(visible,/visibility:visible/);assert.match(visible,/opacity:1/);
  assert.match(mobile,/#toast\{[^}]*bottom:calc\(90px \+ env\(safe-area-inset-bottom,0px\)\)/);
 });
+
+test('auth decoration stays in separate stage and mobile strip and respects reduced motion',async()=>{
+ const css=await read('seasonal-themes.css');
+ const compiled=await transform(css,{loader:'css',minify:true});assert.equal(compiled.warnings.length,0);
+ assert.match(css,/#auth-stage-effects\{inset:0;overflow:hidden\}/);
+ assert.match(css,/#auth-mini-scene:not\(\[hidden\]\)\{display:block;position:relative/);
+ assert.match(css,/@media\(prefers-reduced-motion:reduce\)\{\s*\.auth-stage \.auth-emblem img/);
+});

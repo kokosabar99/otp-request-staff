@@ -1,4 +1,4 @@
-import {handleBackground,backgroundMetaSQL} from './dashboard-background.js';
+import {handleBackground,backgroundMetaSQL,publicAuthTheme} from './dashboard-background.js';
 import {cleanupScopes,inventoryQuery,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
 import {buildOtpAuthUri} from '../public/otp-export.js';
@@ -33,6 +33,7 @@ export async function api(request,env,sql){
  const query=(q,a=[])=>sql.query(q,a);
  const audit=async(user,action)=>query('INSERT INTO audit_log(id,staff_id,action) VALUES($1,$2,$3)',[crypto.randomUUID(),user.id,action]);
  const limit=async key=>{const r=await query(`INSERT INTO login_limits(key) VALUES($1) ON CONFLICT(key) DO UPDATE SET attempts=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN 1 ELSE login_limits.attempts+1 END,window_start=CASE WHEN login_limits.window_start<now()-interval '15 minutes' THEN now() ELSE login_limits.window_start END RETURNING attempts`,[key]);if(r[0].attempts>10)fail('Terlalu banyak percobaan. Coba lagi dalam 15 menit.',429);};
+ if(p==='/api/auth-theme'&&m==='GET')return publicAuthTheme(sql);
  if(p==='/api/setup'&&m==='POST'){
   if(!env.SETUP_TOKEN || !await equal(String(b.token||''),env.SETUP_TOKEN))fail('Token pengaturan tidak sesuai.',403);
   const name=str(b.name),username=str(b.username,40).toLowerCase();if(!/^[a-z0-9_.-]{3,40}$/.test(username))fail('Username minimal 3 karakter: huruf, angka, titik, _ atau -.');

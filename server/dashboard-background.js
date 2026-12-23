@@ -18,6 +18,12 @@ const effectiveSQL=`SELECT b.revision::double precision*100+s.due_count AS revis
  COALESCE(jsonb_agg(entry ORDER BY entry->>'activateAt') FILTER(WHERE (entry->>'activateAt')::timestamptz>now()),'[]'::jsonb) AS future
  FROM jsonb_array_elements(b.theme_schedule) entry) s WHERE b.singleton`;
 export const backgroundMetaSQL=`(SELECT to_jsonb(bg) FROM (${effectiveSQL}) bg)`;
+// Public appearance only: no asset IDs, filenames, schedules, staff or OTP data.
+export async function publicAuthTheme(sql){
+ const [row]=await sql.query(`SELECT CASE WHEN preset IN ('classic','christmas','new-year','lunar-new-year','eid','independence') THEN preset ELSE 'classic' END AS preset,opacity,brightness FROM (${effectiveSQL}) bg`);
+ const theme=row||{preset:defaults.preset,opacity:defaults.opacity,brightness:defaults.brightness};
+ return Response.json({theme},{headers:{'Cache-Control':'no-store'}});
+}
 const futureSchedule=`COALESCE((SELECT jsonb_agg(entry ORDER BY entry->>'activateAt') FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz>now()),'[]'::jsonb)`;
 const latestDue=`(SELECT entry FROM jsonb_array_elements(dashboard_background.theme_schedule) entry WHERE (entry->>'activateAt')::timestamptz<=now() ORDER BY entry->>'activateAt' DESC LIMIT 1)`;
 // Accept a minute in Asia/Jakarta, regardless of browser/Worker timezone.

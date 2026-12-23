@@ -473,3 +473,37 @@ test('existing request sync updates another staff Clock In on the manager dashbo
  assert.match(vm.runInContext('markup',ctx),/Sudah Clock In/);
  assert.equal(vm.runInContext('requestPollDelay()',ctx),Infinity);
 });
+
+test('login and registration share current public appearance without replacing fields during sync',async()=>{
+ const ctx=await context();
+ vm.runInContext(`
+  globalThis.nodes={};
+  for(const id of ['#app','#auth-form','#dashboard-background','#seasonal-background','#auth-stage-effects','#auth-mini-scene'])
+   nodes[id]={dataset:{},style:{setProperty(){}},replaceChildren(){},hidden:true};
+  document.documentElement={dataset:{theme:'dark'},toggleAttribute(){}};
+  document.querySelector=s=>nodes[s]||null;configured=true;
+  globalThis.calls=0;api=async path=>{calls++;if(path!=='/auth-theme')throw Error(path);return {theme:{preset:'christmas',opacity:80,brightness:93,mediaId:'private'}}};
+  renderAuth();
+ `,ctx);
+ await vm.runInContext('Promise.resolve()',ctx);
+ assert.equal(vm.runInContext('document.documentElement.dataset.seasonalTheme',ctx),'christmas');
+ assert(vm.runInContext("nodes['#auth-stage-effects'].innerHTML.includes('premium-art-santa')",ctx));
+ assert(vm.runInContext("nodes['#auth-mini-scene'].innerHTML.includes('premium-art-tree')",ctx));
+ assert(vm.runInContext("nodes['#dashboard-background'].hidden&&nodes['#seasonal-background'].hidden",ctx));
+ assert.equal(vm.runInContext('Object.keys(authTheme).sort().join(",")',ctx),'brightness,opacity,preset');
+ vm.runInContext("authMode='register';renderAuth();",ctx);
+ assert(vm.runInContext("nodes['#app'].innerHTML.includes('Buat akun staff')",ctx));
+ assert.equal(vm.runInContext('calls',ctx),1);
+ vm.runInContext("globalThis.formHtml=nodes['#app'].innerHTML;api=async()=>({theme:{preset:'eid',opacity:70,brightness:90}});",ctx);
+ await vm.runInContext('syncAuthTheme(true)',ctx);
+ assert.equal(vm.runInContext('document.documentElement.dataset.seasonalTheme',ctx),'eid');
+ assert(vm.runInContext("nodes['#app'].innerHTML===formHtml",ctx));
+ assert(vm.runInContext("nodes['#auth-stage-effects'].innerHTML.includes('premium-art-ketupat')",ctx));
+ vm.runInContext("api=async()=>({theme:{preset:'custom',mediaId:'private-file',opacity:50,brightness:80}})",ctx);
+ await vm.runInContext('syncAuthTheme(true)',ctx);
+ assert.equal(vm.runInContext('authTheme.preset',ctx),'classic');
+ assert(vm.runInContext("nodes['#dashboard-background'].hidden",ctx));
+ vm.runInContext("api=async()=>{throw Error('offline')}",ctx);
+ await vm.runInContext('syncAuthTheme(true)',ctx);
+ assert.equal(vm.runInContext('document.documentElement.dataset.seasonalTheme',ctx),'classic');
+});

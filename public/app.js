@@ -157,7 +157,7 @@ document.addEventListener('input',event=>{
  const status=form.querySelector('#register-name-status');status.textContent='Nama diubah. Cek nama lengkap kembali sebelum mendaftar.';status.style.color='var(--muted)';
 });
 
-function renderAuth(){attendanceServerOffset=0;requestSyncVersion='';lastRequestAttempt=0;requestFailureCount=0;requestBackoffUntil=0;pkView=null;navigationUser=null;stopQrCamera();qrImportSession=null;desktopNotifications.reset();forgetOtpCodes();state=null;bgLastCheck=bgLastAttempt=0;clearBackgroundDraft();applyGlobalBackground();$('#app').innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="auth-emblem"><img src="/otp-request-logo.svg" alt="Logo OTP Request" width="224" height="224"></div><div class="auth-story-copy"><h1>Satu ruang kerja.<br>Operasional lebih <em>tertata.</em></h1><p>Kelola kehadiran dan akses OTP tim Anda.</p></div></section><section class="auth-form-side"><div class="auth-form"><div class="auth-card-brand"><img src="/otp-request-logo.svg" alt="" width="40" height="40"><span class="auth-label">OTP Request</span></div><h1>${authMode==='setup'?'Siapkan dashboard':authMode==='register'?'Buat akun staff':'Selamat datang kembali'}</h1><p class="muted">${authMode==='setup'?'Buat akun Kapten Kasir pertama.':authMode==='register'?'Gunakan nama lengkap yang sudah di-whitelist.':'Masuk menggunakan akun staff Anda.'}</p><form id="auth-form">${authMode==='setup'?field('TOKEN PENGATURAN','token','password','','required autocomplete="off"'):''}${authMode!=='login'?field('NAMA LENGKAP','name','text','','required maxlength="120"'):''}${authMode==='register'?'<button type="button" class="btn wide auth-name-check" data-action="check-register-name">Cek nama lengkap</button><p id="register-name-status" role="status" aria-live="polite" class="muted tiny auth-name-status">Cek nama lengkap terlebih dahulu sebelum mendaftar.</p>':''}${field('USERNAME','username','text','','required autocomplete="username" minlength="3" maxlength="40"')}${field('PASSWORD','password','password','','required autocomplete="'+(authMode==='login'?'current-password':'new-password')+'" '+(authMode!=='login'?'minlength="1"':'')+' maxlength="128"')}<div class="form-error" role="alert"></div><button class="btn primary wide" type="submit" ${authMode==='register'?'disabled':''}>${authMode==='setup'?'Buat akun Kapten':authMode==='register'?'Daftar akun':'Masuk dashboard'} ${icon('arrow')}</button></form><div class="foot-link">${authMode==='login'?`Belum punya akun? <button class="link-btn" data-action="auth-register">Daftar di sini</button>`:`Sudah punya akun? <button class="link-btn" data-action="auth-login">Masuk</button>`}</div>${!configured?'<div class="info-box" style="margin-top:20px">Layanan database belum tersedia. Hubungi pengelola.</div>':''}</div></section></div>`;}
+function renderAuth(){if(state)authTheme=authAppearance(state.background);attendanceServerOffset=0;requestSyncVersion='';lastRequestAttempt=0;requestFailureCount=0;requestBackoffUntil=0;pkView=null;navigationUser=null;stopQrCamera();qrImportSession=null;desktopNotifications.reset();forgetOtpCodes();state=null;bgLastCheck=bgLastAttempt=0;clearBackgroundDraft();applyGlobalBackground();$('#app').innerHTML=`<div class="auth-layout"><section class="auth-story"><div class="brand"><img class="brand-logo" src="/otp-request-logo.svg" alt="" width="46" height="46"><div><div class="brand-title">OTP <span>Request</span></div><div class="brand-sub">SECURE ACCESS</div></div></div><div class="auth-stage"><div id="auth-stage-effects" class="season-effects" aria-hidden="true" hidden></div><div class="auth-emblem"><img src="/otp-request-logo.svg" alt="Logo OTP Request" width="224" height="224"></div></div><div class="auth-story-copy"><h1>Satu ruang kerja.<br>Operasional lebih <em>tertata.</em></h1><p>Kelola kehadiran dan akses OTP tim Anda.</p></div></section><section class="auth-form-side"><div id="auth-mini-scene" class="season-effects seasonal-strip" aria-hidden="true" hidden></div><div class="auth-form"><div class="auth-card-brand"><img src="/otp-request-logo.svg" alt="" width="40" height="40"><span class="auth-label">OTP Request</span></div><h1>${authMode==='setup'?'Siapkan dashboard':authMode==='register'?'Buat akun staff':'Selamat datang kembali'}</h1><p class="muted">${authMode==='setup'?'Buat akun Kapten Kasir pertama.':authMode==='register'?'Gunakan nama lengkap yang sudah di-whitelist.':'Masuk menggunakan akun staff Anda.'}</p><form id="auth-form">${authMode==='setup'?field('TOKEN PENGATURAN','token','password','','required autocomplete="off"'):''}${authMode!=='login'?field('NAMA LENGKAP','name','text','','required maxlength="120"'):''}${authMode==='register'?'<button type="button" class="btn wide auth-name-check" data-action="check-register-name">Cek nama lengkap</button><p id="register-name-status" role="status" aria-live="polite" class="muted tiny auth-name-status">Cek nama lengkap terlebih dahulu sebelum mendaftar.</p>':''}${field('USERNAME','username','text','','required autocomplete="username" minlength="3" maxlength="40"')}${field('PASSWORD','password','password','','required autocomplete="'+(authMode==='login'?'current-password':'new-password')+'" '+(authMode!=='login'?'minlength="1"':'')+' maxlength="128"')}<div class="form-error" role="alert"></div><button class="btn primary wide" type="submit" ${authMode==='register'?'disabled':''}>${authMode==='setup'?'Buat akun Kapten':authMode==='register'?'Daftar akun':'Masuk dashboard'} ${icon('arrow')}</button></form><div class="foot-link">${authMode==='login'?`Belum punya akun? <button class="link-btn" data-action="auth-register">Daftar di sini</button>`:`Sudah punya akun? <button class="link-btn" data-action="auth-login">Masuk</button>`}</div>${!configured?'<div class="info-box" style="margin-top:20px">Layanan database belum tersedia. Hubungi pengelola.</div>':''}</div></section></div>`;applyGlobalBackground();void syncAuthTheme();}
 
 function mobileNavigation(){
  const items=isAdmin()?['dashboard','request','attendance','live-chat']:['attendance','request','shift','live-chat'];
@@ -685,6 +685,22 @@ function renderSeasonEffects(layer,preset,opacity=65,brightness=85){
 }
 const backgroundFormats=['image/jpeg','image/png','image/gif','image/webp','video/mp4','video/webm'];
 const currentBackground=()=>state?.background||backgroundDefault;
+// The public response is projected again client-side. Never retain media or staff data.
+let authTheme=authAppearance(backgroundDefault),authThemeLastAttempt=0,authThemeChecking=false;
+function authAppearance(meta){
+ const preset=presetOf(meta);
+ return {preset:preset==='custom'?'classic':preset,opacity:Number.isInteger(meta?.opacity)?Math.max(0,Math.min(100,meta.opacity)):65,brightness:Number.isInteger(meta?.brightness)?Math.max(25,Math.min(120,meta.brightness)):85};
+}
+async function syncAuthTheme(force=false){
+ if(state||!configured||document.hidden||authThemeChecking||!$('#auth-form'))return;
+ const now=Date.now();if(!force&&now-authThemeLastAttempt<30000)return;
+ authThemeChecking=true;authThemeLastAttempt=now;
+ try{
+  const result=await api('/auth-theme');
+  if(!state&&$('#auth-form')){authTheme=authAppearance(result.theme);applyGlobalBackground();}
+ }catch{/* Appearance is optional: keep the current theme and never block login. */}
+ finally{authThemeChecking=false;}
+}
 let bgDraft=null,bgFile=null,bgObjectUrl='',bgBusy=false,bgLastCheck=0,bgLastAttempt=0,bgChecking=false;
 let bgVideoPath='',bgVideoUrl='',bgVideoFetch=null,bgVideoRetryAt=0;
 function mediaPath(meta){return meta?.mediaId&&/^[a-f0-9-]{36}$/i.test(meta.mediaId)?'/api/background/media/'+meta.mediaId:'';}
@@ -709,12 +725,14 @@ function updateBackgroundVideo(){
  if(video){if(document.hidden||window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)video.pause();else video.play().catch(()=>{});}
 }
 function applyGlobalBackground(){
- const meta=currentBackground(),preset=state?presetOf(meta):'',src=state&&preset==='custom'?mediaPath(meta):'';
+ const meta=state?currentBackground():authTheme,preset=presetOf(meta),src=state&&preset==='custom'?mediaPath(meta):'';
  const layer=$('#dashboard-background');
  if(!layer)return;
  if(preset)document.documentElement.dataset.seasonalTheme=preset;else delete document.documentElement.dataset.seasonalTheme;
- renderSeasonEffects($('#seasonal-background'),preset,meta.opacity,meta.brightness);
- renderSeasonEffects($('#seasonal-strip'),preset,meta.opacity,meta.brightness);
+ renderSeasonEffects($('#seasonal-background'),state?preset:'',meta.opacity,meta.brightness);
+ renderSeasonEffects($('#seasonal-strip'),state?preset:'',meta.opacity,meta.brightness);
+ renderSeasonEffects($('#auth-stage-effects'),state?'':preset,meta.opacity,meta.brightness);
+ renderSeasonEffects($('#auth-mini-scene'),state?'':preset,meta.opacity,meta.brightness);
  const video=!!src&&meta.mimeType?.startsWith('video/');
  const path=video?src:'';
  if(path!==bgVideoPath){
@@ -1299,6 +1317,6 @@ setInterval(()=>{updateManagerDisplays();syncManagerCodes().catch(()=>{});},1000
 // Background manager notifications continue; idle staff do not poll unnecessarily.
 setInterval(()=>{if(state&&!demo&&Date.now()>=requestBackoffUntil&&Date.now()-lastRequestAttempt>=requestPollDelay())refreshRequests().catch(()=>{});},1000);
 
-setInterval(()=>{void syncBackground();},1000);
-document.addEventListener('visibilitychange',()=>{document.documentElement.toggleAttribute('data-scene-paused',document.hidden);if(!document.hidden){applyGlobalBackground();void syncBackground(true);}else updateBackgroundVideo();});
-window.addEventListener('focus',()=>{if(Date.now()-bgLastCheck>=15000)void syncBackground(true);});
+setInterval(()=>{if(state)void syncBackground();else void syncAuthTheme();},1000);
+document.addEventListener('visibilitychange',()=>{document.documentElement.toggleAttribute('data-scene-paused',document.hidden);if(!document.hidden){applyGlobalBackground();if(state)void syncBackground(true);else void syncAuthTheme();}else updateBackgroundVideo();});
+window.addEventListener('focus',()=>{if(state){if(Date.now()-bgLastCheck>=15000)void syncBackground(true);}else void syncAuthTheme();});

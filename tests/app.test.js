@@ -889,6 +889,9 @@ test('shared background only managers can change; authenticated staff see metada
  for(const preset of ['christmas','new-year','lunar-new-year','eid','independence','classic','custom']){
   const chosen=(await(await select(preset,preset==='eid'?caption:manager)).json()).background;
   assert.equal(chosen.preset,preset);assert.equal(chosen.mediaId,meta.mediaId);
+  const publicTheme=await(await call('/auth-theme','GET',undefined,'')).json();
+  assert.deepEqual(publicTheme,{theme:{preset:preset==='custom'?'classic':preset,opacity:chosen.opacity,brightness:chosen.brightness}});
+  await assert.rejects(call('/background','GET',undefined,''),e=>e.status===401);
   assert.deepEqual((await(await call('/background','GET',undefined,cashier)).json()).background,chosen);
   const update=await(await call('/requests/sync?version='+lastVersion,'GET',undefined,lc)).json();
   assert.equal(update.background.preset,preset);assert.notEqual(update.version,lastVersion);lastVersion=update.version;
@@ -939,6 +942,7 @@ test('theme scheduling uses WIB, keeps future schedules, activates at database t
  const synced=await(await call('/requests/sync?version='+version,'GET',undefined,cashier)).json();
  assert.equal(synced.background.preset,'christmas');assert.notEqual(synced.version,version);
  assert.equal((await(await call('/state','GET',undefined,lc)).json()).background.preset,'christmas');
+ assert.deepEqual((await(await call('/auth-theme','GET',undefined,'')).json()).theme,{preset:'christmas',opacity:77,brightness:93});
  await assert.rejects(call('/background/schedules/'+a.id,'DELETE',{},manager),e=>e.status===404);
  await db.query("UPDATE dashboard_background SET theme_schedule=jsonb_set(theme_schedule,'{1,activateAt}',to_jsonb($1::text))",[new Date(Date.now()-30000).toISOString()]);
  const latest=await get();assert.equal(latest.preset,'new-year');assert(latest.revision>activated.revision);assert.equal(latest.schedules.length,0);
