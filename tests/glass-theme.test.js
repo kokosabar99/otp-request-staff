@@ -125,3 +125,13 @@ test('prepaint startup restores only trusted public themes before external style
   else {assert.equal(root.dataset.seasonalTheme,undefined);assert.equal(meta.content,'#141a1d');}
  }
 });
+
+test('circle glyphs align to the center and attendance colors remain legible',async()=>{
+ const css=await read('glass.css');
+ assert.match(css,/\.metric-icon,\.account-icon,\.shift-symbol,\.empty-icon,\.icon-btn\)\{\s*box-sizing:border-box;flex-shrink:0;aspect-ratio:1;place-items:center/);
+ assert.match(css,/\.icon-btn\)>svg\{\s*display:block;flex:none;margin:0;align-self:center;justify-self:center/);
+ for(const status of ['danger','success']){
+  const m=css.match(new RegExp('\\.shift-attendance-table \\.pill\\.'+status+'\\{\\s*background:(#[0-9a-f]{6});color:(#[0-9a-f]{6});'));
+  assert(m);assert(contrast(rgb(m[1]),rgb(m[2]))>=4.5);
+ }
+});

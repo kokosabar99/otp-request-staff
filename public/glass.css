@@ -665,3 +665,20 @@
  :root[data-theme] .page-head.workspace-greeting{grid-template-columns:minmax(0,1fr);grid-template-areas:"welcome" "clock" "subtitle"}
  :root[data-theme] .workspace-clock{border-left:0;padding-left:0}
 }
+
+/* Keep icon frames square, without shrinking horizontally. Existing mobile rules
+   can still hide optional metric symbols on very narrow screens. */
+:root[data-theme] :is(.metric-icon,.account-icon,.shift-symbol,.empty-icon,.icon-btn){
+ box-sizing:border-box;flex-shrink:0;aspect-ratio:1;place-items:center;padding:0;line-height:1;
+}
+:root[data-theme] :is(.metric-icon,.account-icon,.shift-symbol,.empty-icon,.icon-btn)>svg{
+ display:block;flex:none;margin:0;align-self:center;justify-self:center;
+}
+:root[data-theme] .metric-icon{align-self:flex-start}
+/* Attendance only: stronger red/green without changing role or registration badges. */
+:root[data-theme] .shift-attendance-table .pill.danger{
+ background:#59252f;color:#ffc1c7;border-color:#e59ba7;
+}
+:root[data-theme] .shift-attendance-table .pill.success{
+ background:#19452b;color:#a4f2ba;border-color:#7dcf9a;
+}

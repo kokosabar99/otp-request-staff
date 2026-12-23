@@ -55,7 +55,7 @@ test('pending approval switches from green to locked red at 10 seconds and reope
 test('dashboard shows ON TIME until the end of shift starting minute, then red TERLAMBAT and seconds',async()=>{
  const now=Date.parse('2026-11-17T08:15:00+07:00');class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
  const ctx=await context(Clock);vm.runInContext(`state=demoSeed();normalizeDemo();state.user=state.staff[0];state.attendance=[{staff_id:state.user.id,shift_id:'pagi',work_date:today(),clock_in:today()+'T07:45:59+07:00',late_minutes:0}];`,ctx);
- let html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('ON TIME'));assert(!html.includes('TERLAMBAT'));assert(html.includes('07:45:59'));
+ let html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('pill success">ON TIME'));assert(html.includes('pill danger">Belum'));assert(!html.includes('TERLAMBAT'));assert(html.includes('07:45:59'));
  vm.runInContext(`state.attendance[0].clock_in=today()+'T07:46:00+07:00'`,ctx);html=vm.runInContext(`shiftTable(state.shifts[0])`,ctx);assert(html.includes('pill danger">TERLAMBAT'));assert(html.includes('07:46:00'));
  html=vm.runInContext('shiftPage()',ctx);assert(!html.includes('Toleransi'));assert(html.includes('07:45:00'));assert(html.includes('19:45:00'));
 });
@@ -528,4 +528,11 @@ test('fresh unauthenticated boot waits for authoritative appearance before first
  assert.equal(vm.runInContext('paints.join(",")',ctx),'christmas');
  assert.equal(vm.runInContext('restoredAppearance().preset',ctx),'christmas');
  assert.equal(vm.runInContext("Object.keys(JSON.parse(saved[appearanceCacheKey])).sort().join(',')",ctx),'brightness,opacity,preset');
+});
+
+test('icon geometry matches centered drawn bounds without resizing the clock',async()=>{
+ const ctx=await context();
+ for(const [name,viewBox] of [['clock','0 0 24 24'],['users','0 1 24 24'],['check','0 -1 24 24'],['key','0.5 0.5 24 24'],['sun','0 0 24 24'],['moon','0 0 24 24'],['bell','0 -1 24 24']]){
+  assert(vm.runInContext(`icon(${JSON.stringify(name)})`,ctx).includes('viewBox="'+viewBox+'"'));
+ }
 });
