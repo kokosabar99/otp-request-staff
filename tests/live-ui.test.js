@@ -1,4 +1,5 @@
 import {test} from 'node:test';
+import {createThemeMusic} from '../public/theme-music.js';
 import {installButtonFeedback} from '../public/ui-feedback.js';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
@@ -12,7 +13,7 @@ import {buildOtpAuthUri,qrExportDocument,svgImageUrl} from '../public/otp-export
 import {createRequestNotifier} from '../public/desktop-notifications.js';
 async function context(Clock=Date){
  const source=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace('\nboot();','');
- const ctx=vm.createContext({installButtonFeedback,...policy,...leave,...attendance,createRequestNotifier,buildOtpAuthUri,qrExportDocument,svgImageUrl,buildMigrationBatches,decodeMigrationUri,parseOtpUri,clipboardImage,readQrFrame,console,Date:Clock,URLSearchParams,crypto,window:{addEventListener(){}},document:{addEventListener(){},querySelectorAll(){return[]},hidden:false},setInterval(){},setTimeout(){},clearTimeout(){},clearInterval(){}});
+ const ctx=vm.createContext({createThemeMusic,installButtonFeedback,...policy,...leave,...attendance,createRequestNotifier,buildOtpAuthUri,qrExportDocument,svgImageUrl,buildMigrationBatches,decodeMigrationUri,parseOtpUri,clipboardImage,readQrFrame,console,Date:Clock,URLSearchParams,crypto,window:{addEventListener(){}},document:{addEventListener(){},querySelectorAll(){return[]},hidden:false},setInterval(){},setTimeout(){},clearTimeout(){},clearInterval(){}});
  vm.runInContext(source,ctx);vm.runInContext(await readFile(new URL('./fixtures/staff-state.js',import.meta.url),'utf8'),ctx);return ctx;
 }
 test('live code is visible to manager in pending and management, hidden before staff approval and after expiry',async()=>{
@@ -334,6 +335,11 @@ test('login and dashboard render without light/dark controls while retaining oth
  const dashboard=vm.runInContext('appNode.innerHTML',ctx);
  assert(!dashboard.includes('data-action="theme"')&&!dashboard.includes('Ganti tema'));
  assert(dashboard.includes('data-action="control-center"')&&dashboard.includes('data-action="notifications"')&&dashboard.includes('data-action="logout"'));
+ assert(dashboard.includes('data-action="theme-music"'));assert(dashboard.indexOf('data-action="notifications"')<dashboard.indexOf('data-action="theme-music"'));assert.match(dashboard,/data-action="theme-music"[^>]*aria-pressed="false"/);
+ assert(!login.includes('data-action="theme-music"'));
+ vm.runInContext("state.user=state.staff.find(s=>s.id==='s1');state.user.role='CS LC';page='attendance';render();",ctx);
+ assert(vm.runInContext('appNode.innerHTML',ctx).includes('data-action="theme-music"'));
+
 });
 
 test('own manager staff row offers a shift-only edit, never a delete or credential fields',async()=>{

@@ -692,3 +692,17 @@
  color:var(--ink);font-family:Manrope,sans-serif;font-size:clamp(25px,5vw,32px);
  font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;
 }
+
+/* The soundtrack is an individual staff preference, not a shared theme setting. */
+:root[data-theme] .app-chrome .header-right .theme-music-btn.music-active{
+ color:#b5f2d0;background:#194c3b;border-color:#8bcdb0;
+}
+@media(max-width:420px){
+ :root[data-theme] .app-chrome .header-inner{gap:5px}
+ :root[data-theme] .app-chrome .header-right{gap:4px}
+ :root[data-theme] .app-chrome .header-right .icon-btn{width:36px;height:36px;min-width:36px}
+}
+@media(max-width:350px){
+ :root[data-theme] .app-chrome .header-inner{flex-wrap:wrap;justify-content:center;height:auto;row-gap:6px;padding-block:8px}
+ :root[data-theme] .app-chrome .header-right{justify-content:center}
+}
