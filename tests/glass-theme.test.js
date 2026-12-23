@@ -142,3 +142,11 @@ test('attendance clock is centered and compact at desktop and mobile widths',asy
  assert.match(css,/\.attendance-clock-time\{\s*display:flex;justify-content:center;align-items:center/);
  assert.match(css,/font-size:clamp\(25px,5vw,32px\)/);
 });
+
+test('workspace and attendance clocks center the numeric time under the date without a visible WIB badge',async()=>{
+ const css=await read('glass.css'),app=await read('app.js');
+ assert.match(css,/\.workspace-clock\{\s*grid-area:clock;justify-self:end;min-width:0;text-align:center/);
+ assert.match(css,/\.workspace-clock-time\{\s*display:flex;justify-content:center;align-items:center/);
+ assert.doesNotMatch(app,/workspace-clock-zone/);
+ assert.doesNotMatch(css,/workspace-clock-zone/);
+});

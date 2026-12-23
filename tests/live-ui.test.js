@@ -367,7 +367,8 @@ test('dashboard welcome shows the full staff name and WIB clock only inside its 
  assert.match(html,/Selamat datang, <span class="workspace-staff-name">FAISAL SABARYANTO<\/span>/);
  assert.match(html,/data-workspace-date>Rabu, 23 Desember 2026/);
  assert.match(html,/data-clock>23:59:59/);
- assert.match(html,/workspace-clock-zone">WIB/);
+ assert.doesNotMatch(html,/workspace-clock-zone/);
+ assert.match(html,/aria-label="Tanggal dan jam WIB"/);
  assert(html.indexOf('workspace-clock')<html.indexOf('class="metrics"'));
  now+=1000;
  vm.runInContext('updateWorkspaceClock()',ctx);
@@ -547,7 +548,8 @@ test('attendance page displays live WIB date and time centered above the full st
  const html=vm.runInContext('attendancePage()',ctx);
  assert.match(html,/data-workspace-date>Rabu, 23 Desember 2026/);
  assert.match(html,/data-clock>23:59:59/);
- assert.match(html,/workspace-clock-zone">WIB/);
+ assert.doesNotMatch(html,/workspace-clock-zone/);
+ assert.match(html,/aria-label="Tanggal dan jam WIB"/);
  assert(html.indexOf('attendance-current-clock')<html.indexOf('attendance-staff-name'));
  assert.match(html,/attendance-staff-name">FAISAL SABARYANTO/);
  assert.equal((html.match(/data-clock>/g)||[]).length,1);

@@ -637,19 +637,16 @@
 :root[data-theme] .workspace-staff-name{font-weight:800}
 :root[data-theme] .workspace-greeting>.page-sub{grid-area:subtitle;margin:0}
 :root[data-theme] .workspace-clock{
- grid-area:clock;justify-self:end;min-width:0;text-align:right;
+ grid-area:clock;justify-self:end;min-width:0;text-align:center;
  border-left:1px solid var(--line);padding-left:clamp(10px,1.7vw,24px);
 }
 :root[data-theme] .workspace-clock-date{color:var(--muted);font-size:12px;font-weight:650;line-height:1.35}
 :root[data-theme] .workspace-clock-time{
- display:flex;justify-content:flex-end;align-items:center;gap:7px;
+ display:flex;justify-content:center;align-items:center;
  color:var(--ink);font-size:clamp(21px,2.2vw,30px);font-weight:800;
  line-height:1.35;white-space:nowrap;font-variant-numeric:tabular-nums;margin-top:3px;
 }
-:root[data-theme] .workspace-clock-zone{
- font-size:10px;font-weight:750;letter-spacing:.03em;color:var(--gold);
- background:var(--goldbg);border-radius:5px;padding:3px 5px;
-}
+
 @media(max-width:760px){
  :root[data-theme] .page-head.workspace-greeting{
   grid-template-columns:minmax(0,1fr) minmax(0,118px);
@@ -658,12 +655,11 @@
  :root[data-theme] .workspace-greeting-copy h1{font-size:clamp(17px,4.8vw,23px);line-height:1.25}
  :root[data-theme] .workspace-clock{padding-left:9px}
  :root[data-theme] .workspace-clock-date{font-size:10px}
- :root[data-theme] .workspace-clock-time{font-size:17px;gap:4px}
- :root[data-theme] .workspace-clock-zone{font-size:8px;padding:2px 3px}
+ :root[data-theme] .workspace-clock-time{font-size:17px}
 }
 @media(max-width:340px){
  :root[data-theme] .page-head.workspace-greeting{grid-template-columns:minmax(0,1fr);grid-template-areas:"welcome" "clock" "subtitle"}
- :root[data-theme] .workspace-clock{border-left:0;padding-left:0}
+ :root[data-theme] .workspace-clock{border-left:0;padding-left:0;justify-self:center}
 }
 
 /* Keep icon frames square, without shrinking horizontally. Existing mobile rules
@@ -692,7 +688,7 @@
  color:var(--muted);font-size:clamp(12px,2.8vw,14px);font-weight:650;line-height:1.4;
 }
 :root[data-theme] .clock-card .attendance-clock-time{
- display:flex;justify-content:center;align-items:center;gap:8px;
+ display:flex;justify-content:center;align-items:center;
  color:var(--ink);font-family:Manrope,sans-serif;font-size:clamp(25px,5vw,32px);
  font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;
 }
