@@ -51,7 +51,7 @@ test('Supabase SQL creates private schema and supports setup/login/state with th
   await pgdb.exec(migration);
   await pgdb.exec(migration); // safe rerun
   const schemas=await pgdb.query("SELECT count(*)::int AS n FROM information_schema.tables WHERE table_schema = 'otp_dashboard'");
-  assert.equal(schemas.rows[0].n,15);
+  assert.equal(schemas.rows[0].n,18);
   const {rows:[permissions]}=await pgdb.query("SELECT has_schema_privilege('anon','otp_dashboard','USAGE') AS anon, has_schema_privilege('authenticated','otp_dashboard','USAGE') AS authenticated");
   assert.deepEqual(permissions,{anon:false,authenticated:false});
   const sql=schemaClient(db,'otp_dashboard');

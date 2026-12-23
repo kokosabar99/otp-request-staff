@@ -1,4 +1,4 @@
-const tables=new Set(['shifts','staff','whitelist','sessions','login_limits','attendance','categories','otp_accounts','otp_requests','audit_log','app_setup','staff_leaves','pk_categories','pk_notes','dashboard_background']);
+const tables=new Set(['shifts','staff','whitelist','sessions','login_limits','attendance','categories','otp_accounts','otp_requests','audit_log','app_setup','staff_leaves','pk_categories','pk_notes','dashboard_background','staff_permission_rules','staff_permission_types','staff_permissions']);
 // Qualify only identifier tokens, never strings, quoted names or comments.
 export function qualifyTables(sql,schema){
  if(!schema)return sql;if(!/^[a-z_][a-z0-9_]*$/i.test(schema))throw Error('Invalid database schema');

@@ -1,3 +1,4 @@
+import {handleStaffPermissions} from './staff-permissions.js';
 import {handleBackground,backgroundMetaSQL,publicAuthTheme} from './dashboard-background.js';
 import {cleanupScopes,inventoryQuery,scopeDelete} from './data-maintenance.js';
 import {schemaClient} from './db-schema.js';
@@ -85,6 +86,7 @@ export async function api(request,env,sql){
  delete user.release_pending;
  const hiddenRequestLocks=()=>managers.includes(user.role)?[]:query("SELECT account_id,max(expires_at) AS expires_at FROM otp_requests WHERE staff_id=$1 AND requester_hidden_at IS NOT NULL AND expires_at>now() GROUP BY account_id",[user.id]);
  const admin=()=>{if(!managers.includes(user.role))fail('Akses khusus Kapten Kasir dan CS Line.',403);};
+ if(p==='/api/permissions'||p.startsWith('/api/permissions/'))return handleStaffPermissions(request,sql,user,admin,b);
  if(p==='/api/background'||p.startsWith('/api/background/'))return handleBackground(request,sql,user,admin,b);
  if(p==='/api/logout'&&m==='POST'){await query('DELETE FROM sessions WHERE token_hash=$1',[await sha(decodeURIComponent(token))]);return json({ok:true},200,{'Set-Cookie':'__Host-wdbos=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0'});}
  if(p==='/api/password'&&m==='POST'){

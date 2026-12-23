@@ -7,13 +7,14 @@ import {readFile} from 'node:fs/promises';
 import * as policy from '../public/otp-policy.js';
 import * as leave from '../public/leave-rules.js';
 import * as attendance from '../public/attendance-rules.js';
+import * as permission from '../public/permission-clock.js';
 import {parseOtpUri,clipboardImage,readQrFrame} from '../public/qr-import.js';
 import {buildMigrationBatches,decodeMigrationUri} from '../public/otp-migration.js';
 import {buildOtpAuthUri,qrExportDocument,svgImageUrl} from '../public/otp-export.js';
 import {createRequestNotifier} from '../public/desktop-notifications.js';
 async function context(Clock=Date){
  const source=(await readFile(new URL('../public/app.js',import.meta.url),'utf8')).replace(/^import .*;$/gm,'').replace('\nboot();','');
- const ctx=vm.createContext({createThemeMusic,installButtonFeedback,...policy,...leave,...attendance,createRequestNotifier,buildOtpAuthUri,qrExportDocument,svgImageUrl,buildMigrationBatches,decodeMigrationUri,parseOtpUri,clipboardImage,readQrFrame,console,Date:Clock,URLSearchParams,crypto,window:{addEventListener(){}},document:{addEventListener(){},querySelectorAll(){return[]},hidden:false},setInterval(){},setTimeout(){},clearTimeout(){},clearInterval(){}});
+ const ctx=vm.createContext({createThemeMusic,installButtonFeedback,...policy,...leave,...attendance,...permission,createRequestNotifier,buildOtpAuthUri,qrExportDocument,svgImageUrl,buildMigrationBatches,decodeMigrationUri,parseOtpUri,clipboardImage,readQrFrame,console,Date:Clock,URLSearchParams,crypto,window:{addEventListener(){}},document:{addEventListener(){},querySelectorAll(){return[]},hidden:false},setInterval(){},setTimeout(){},clearTimeout(){},clearInterval(){}});
  vm.runInContext(source,ctx);vm.runInContext(await readFile(new URL('./fixtures/staff-state.js',import.meta.url),'utf8'),ctx);return ctx;
 }
 test('live code is visible to manager in pending and management, hidden before staff approval and after expiry',async()=>{
@@ -81,9 +82,9 @@ test('import preview shows names and required assignments, allows completed assi
 });
 test('mobile navigation and menu preserve staff permissions and expose all manager menus',async()=>{
  const ctx=await context();vm.runInContext(`state=demoSeed();normalizeDemo();page='dashboard';`,ctx);
- let html=vm.runInContext('mobileNavigation()',ctx);assert(html.includes('data-page="dashboard"'));assert(html.includes('data-page="attendance"'));assert(html.includes('data-page="request"'));assert(html.includes('data-page="live-chat"'));assert(html.includes('mobile-nav-count:5'));
+ let html=vm.runInContext('mobileNavigation()',ctx);assert(html.includes('data-page="dashboard"'));assert(html.includes('data-page="attendance"'));assert(html.includes('data-page="request"'));assert(html.includes('data-page="live-chat"'));assert(html.includes('data-page="permission"'));assert(html.includes('mobile-nav-count:6'));
  vm.runInContext(`modal=(title,body)=>{globalThis.menuHtml=body;};mobileMenu();`,ctx);assert(vm.runInContext(`menuHtml.includes('KELOLA OTP')&&menuHtml.includes('WHITELIST')&&menuHtml.includes('REKAP')`,ctx));
- vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='KASIR';page='attendance';mobileMenu();`,ctx);html=vm.runInContext('mobileNavigation()',ctx);assert(!html.includes('data-page="dashboard"'));assert(html.includes('mobile-nav-count:4'));assert(html.includes('data-page="shift"'));assert(vm.runInContext(`!menuHtml.includes('KELOLA OTP')&&!menuHtml.includes('WHITELIST')`,ctx));assert(vm.runInContext(`menuHtml.includes('Pasang ke layar utama')`,ctx));
+ vm.runInContext(`state.user=state.staff.find(s=>s.id==='s1');state.user.role='KASIR';page='attendance';mobileMenu();`,ctx);html=vm.runInContext('mobileNavigation()',ctx);assert(!html.includes('data-page="dashboard"'));assert(html.includes('data-page="permission"'));assert(html.includes('mobile-nav-count:5'));assert(html.includes('data-page="shift"'));assert(vm.runInContext(`!menuHtml.includes('KELOLA OTP')&&!menuHtml.includes('WHITELIST')`,ctx));assert(vm.runInContext(`menuHtml.includes('Pasang ke layar utama')`,ctx));
  for(const role of ['CS LC','KASIR']){
   ctx.staffRole=role;
   vm.runInContext(`state.user.role=staffRole;mobileMenu();renderPage=()=>{};globalThis.appNode={};document.documentElement={dataset:{}};document.querySelector=selector=>selector==='#app'?appNode:null;render();`,ctx);
@@ -162,7 +163,7 @@ test('menu visibility updates mobile navigation and falls back when every menu i
  assert(html.includes('data-page="live-chat"'));
  assert.equal(vm.runInContext('defaultPage()',ctx),'shift');
  vm.runInContext(`state.menuVisibility=Object.fromEntries(navs.map(([id])=>['KASIR:'+id,false]));`,ctx);
- assert.equal(vm.runInContext('defaultPage()',ctx),'');
+ assert.equal(vm.runInContext('defaultPage()',ctx),'permission');
 });
 
 test('Admin Master retains menu and Control Center visibility independently of role switches',async()=>{
@@ -563,4 +564,24 @@ test('attendance page displays live WIB date and time centered above the full st
  vm.runInContext('updateWorkspaceClock()',ctx);
  assert.equal(vm.runInContext('clockNode.textContent',ctx),'00:00:00');
  assert.equal(vm.runInContext('dateNode.textContent',ctx),'Kamis, 24 Desember 2026');
+});
+
+test('IZIN is available for every role, Kelola Izin is manager-only, and timer UI shows stored countdown',async()=>{
+ const ctx=await context();
+ vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='KASIR';page='permission';permissionKey=currentPermissionKey();permissionData={rules:[{role:'KASIR',max_concurrent:2,max_minutes:10,occupied:1}],types:[{id:'t',name:'Merokok',active:true}],active:[],history:[]};permissionSelection='t';`,ctx);
+ let html=vm.runInContext('permissionPage()',ctx);
+ assert.match(html,/MULAI IZIN/);assert.match(html,/Merokok/);assert.doesNotMatch(html,/data-action="permission-start" disabled/);
+ assert.equal(vm.runInContext("allowedNav(['permission-management'])",ctx),false);
+ vm.runInContext("permissionData.rules[0].occupied=2",ctx);
+ assert.match(vm.runInContext('permissionPage()',ctx),/data-action="permission-start" disabled/);
+ vm.runInContext(`permissionData.active=[{id:'p',staff_id:state.user.id,type_name:'Merokok',max_minutes:10,started_at:new Date(Date.now()-660000).toISOString()}];`,ctx);
+ html=vm.runInContext('permissionPage()',ctx);
+ assert.match(html,/MASUK \/ KEMBALI/);assert.match(html,/Melebihi batas/);assert.match(html,/permission-timer-large red/);
+ assert.doesNotMatch(html,/MULAI IZIN/);
+ for(const role of ['CS LINE','KAPTEN KASIR','CS LC','KASIR']){
+  ctx.role=role;
+  vm.runInContext("state.user.role=role",ctx);
+  assert.equal(vm.runInContext("allowedNav(['permission'])",ctx),true);
+  assert.equal(vm.runInContext("allowedNav(['permission-management'])",ctx),['CS LINE','KAPTEN KASIR'].includes(role));
+ }
 });

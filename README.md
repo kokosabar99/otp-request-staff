@@ -65,3 +65,6 @@ Baca [PANDUAN-KELOLA-DATA.md](PANDUAN-KELOLA-DATA.md) untuk migrasi tambahan, at
 
 ### Liquid Glass
 Tema glassmorphism gelap dengan prioritas kontras dan keterbacaan. Lihat [PANDUAN-TEMA-GLASS.md](PANDUAN-TEMA-GLASS.md).
+
+### Izin singkat staff
+Lihat [PANDUAN-IZIN.md](PANDUAN-IZIN.md) untuk migrasi, kuota per role, timer, dan pengelolaan jenis izin.

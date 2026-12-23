@@ -478,3 +478,36 @@ html{scrollbar-gutter:stable}
 @media(max-width:600px){.data-cleanup-metrics{grid-template-columns:1fr}.data-cleanup-controls .actions{align-items:stretch}}
 
 @media(prefers-reduced-motion:reduce){#toast{transition:none}}
+
+/* Staff IZIN: same theme tokens as the existing workspace. */
+.permission-overview{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;align-items:start;max-width:1060px;margin:0 auto}
+.permission-frame-body{display:grid;gap:18px;text-align:center;padding:clamp(18px,3vw,34px)}
+.permission-person{display:grid;justify-items:center;gap:7px}.permission-person>strong{font:750 21px Manrope,sans-serif;overflow-wrap:anywhere}
+.permission-choice{text-align:left;max-width:400px;width:100%;margin:auto}
+.permission-idle-icon{display:grid;place-items:center;margin:0 auto;width:78px;height:78px;border:1px solid var(--line);background:var(--goldbg);border-radius:24px;color:var(--gold)}.permission-idle-icon svg{width:40px;height:40px}
+.permission-main-button{min-height:48px;font-size:13px!important;max-width:400px;margin:auto}.permission-main-button:disabled{cursor:not-allowed}
+.permission-countdown{display:grid;justify-items:center;gap:4px;padding:16px;border:1px solid var(--line);background:var(--surface2);border-radius:16px}
+.permission-countdown>span:first-child{font-size:12px;font-weight:700}
+.permission-timer{font-variant-numeric:tabular-nums;font-weight:750;white-space:nowrap}
+.permission-timer-large{font:750 clamp(35px,6vw,59px) Manrope,sans-serif;letter-spacing:-1.5px;color:var(--gold);font-variant-numeric:tabular-nums}
+.permission-type{font-size:15px;font-weight:700}
+.permission-times,.permission-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.permission-times>div,.permission-facts>div{display:grid;gap:4px;padding:12px 8px;text-align:center;background:var(--surface2);border:1px solid var(--line);border-radius:10px}
+.permission-times small,.permission-facts small{color:var(--muted);font-size:11px}
+.permission-times strong,.permission-facts strong{font-size:13px;white-space:normal;overflow-wrap:anywhere}
+.permission-quota .card-body{display:grid;gap:14px}
+.permission-quota-number{font:750 34px Manrope,sans-serif;font-variant-numeric:tabular-nums;color:var(--gold);line-height:1.15}
+.permission-quota-number span{font:600 13px Manrope,sans-serif;color:var(--muted)}
+.permission-progress{height:8px;border-radius:99px;background:var(--surface2);overflow:hidden;border:1px solid var(--line)}
+.permission-progress span{display:block;height:100%;border-radius:99px;background:var(--gold2)}
+.permission-section{margin-top:25px}
+.permission-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.permission-section-head .section-title{margin:0}
+.permission-role-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
+.permission-rule-card .card-body{display:grid;gap:13px}
+.permission-rule-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.permission-rule-card .btn{white-space:normal}
+.permission-history-note{margin-top:9px}
+@media(max-width:1050px){.permission-role-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.permission-overview{grid-template-columns:minmax(0,1fr)}.permission-frame-body{gap:14px}.permission-role-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.permission-rule-card .card-body{padding:12px}.permission-rule-card .permission-quota-number{font-size:28px}}
+@media(max-width:340px){.permission-role-grid{grid-template-columns:1fr}}
