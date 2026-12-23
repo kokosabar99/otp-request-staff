@@ -135,3 +135,10 @@ test('circle glyphs align to the center and attendance colors remain legible',as
   assert(m);assert(contrast(rgb(m[1]),rgb(m[2]))>=4.5);
  }
 });
+
+test('attendance clock is centered and compact at desktop and mobile widths',async()=>{
+ const css=await read('glass.css');
+ assert.match(css,/\.attendance-current-clock\{\s*display:grid;justify-items:center;text-align:center/);
+ assert.match(css,/\.attendance-clock-time\{\s*display:flex;justify-content:center;align-items:center/);
+ assert.match(css,/font-size:clamp\(25px,5vw,32px\)/);
+});

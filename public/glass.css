@@ -682,3 +682,17 @@
 :root[data-theme] .shift-attendance-table .pill.success{
  background:#19452b;color:#a4f2ba;border-color:#7dcf9a;
 }
+
+/* Live WIB clock above the staff name. Reuses the existing one-second UI timer. */
+:root[data-theme] .clock-card .attendance-current-clock{
+ display:grid;justify-items:center;text-align:center;gap:3px;
+ margin:0 auto 16px;
+}
+:root[data-theme] .clock-card .attendance-current-clock .attendance-date{
+ color:var(--muted);font-size:clamp(12px,2.8vw,14px);font-weight:650;line-height:1.4;
+}
+:root[data-theme] .clock-card .attendance-clock-time{
+ display:flex;justify-content:center;align-items:center;gap:8px;
+ color:var(--ink);font-family:Manrope,sans-serif;font-size:clamp(25px,5vw,32px);
+ font-weight:800;line-height:1.2;font-variant-numeric:tabular-nums;white-space:nowrap;
+}

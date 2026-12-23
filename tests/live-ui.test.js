@@ -536,3 +536,23 @@ test('icon geometry matches centered drawn bounds without resizing the clock',as
   assert(vm.runInContext(`icon(${JSON.stringify(name)})`,ctx).includes('viewBox="'+viewBox+'"'));
  }
 });
+
+test('attendance page displays live WIB date and time centered above the full staff name',async()=>{
+ let now=Date.parse('2026-12-23T23:59:59+07:00');
+ class Clock extends Date{constructor(...args){super(...(args.length?args:[now]));}static now(){return now;}}
+ const ctx=await context(Clock);
+ vm.runInContext(`state=demoSeed();normalizeDemo();page='attendance';state.user.name='FAISAL SABARYANTO';
+ globalThis.clockNode={};globalThis.dateNode={};
+ document.querySelector=s=>({'[data-clock]':clockNode,'[data-workspace-date]':dateNode})[s]||null;`,ctx);
+ const html=vm.runInContext('attendancePage()',ctx);
+ assert.match(html,/data-workspace-date>Rabu, 23 Desember 2026/);
+ assert.match(html,/data-clock>23:59:59/);
+ assert.match(html,/workspace-clock-zone">WIB/);
+ assert(html.indexOf('attendance-current-clock')<html.indexOf('attendance-staff-name'));
+ assert.match(html,/attendance-staff-name">FAISAL SABARYANTO/);
+ assert.equal((html.match(/data-clock>/g)||[]).length,1);
+ now+=1000;
+ vm.runInContext('updateWorkspaceClock()',ctx);
+ assert.equal(vm.runInContext('clockNode.textContent',ctx),'00:00:00');
+ assert.equal(vm.runInContext('dateNode.textContent',ctx),'Kamis, 24 Desember 2026');
+});
