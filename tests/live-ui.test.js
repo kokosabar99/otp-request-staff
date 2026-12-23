@@ -568,9 +568,13 @@ test('attendance page displays live WIB date and time centered above the full st
 
 test('IZIN is available for every role, Kelola Izin is manager-only, and timer UI shows stored countdown',async()=>{
  const ctx=await context();
- vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='KASIR';page='permission';permissionKey=currentPermissionKey();permissionData={rules:[{role:'KASIR',max_concurrent:2,max_minutes:10,occupied:1}],types:[{id:'t',name:'Merokok',active:true}],active:[],history:[]};permissionSelection='t';`,ctx);
+ vm.runInContext(`state=demoSeed();normalizeDemo();state.user.role='KASIR';page='permission';permissionKey=currentPermissionKey();permissionData={rules:[{role:'KASIR',max_concurrent:2,max_minutes:15,max_daily:4,occupied:1}],types:[{id:'t',name:'Merokok',active:true}],active:[],history:[],daily:{used:3,date:'2026-12-23'}};permissionSelection='t';`,ctx);
  let html=vm.runInContext('permissionPage()',ctx);
- assert.match(html,/MULAI IZIN/);assert.match(html,/Merokok/);assert.doesNotMatch(html,/data-action="permission-start" disabled/);
+ assert.match(html,/MULAI IZIN/);assert.match(html,/Merokok/);assert.match(html,/Sisa 1 kali izin/);assert.doesNotMatch(html,/data-action="permission-start" disabled/);
+ vm.runInContext('permissionData.daily.used=4',ctx);
+ assert.match(vm.runInContext('permissionPage()',ctx),/Jatah izin harian habis/);
+ assert.match(vm.runInContext('permissionPage()',ctx),/data-action="permission-start" disabled/);
+ vm.runInContext('permissionData.daily.used=3',ctx);
  assert.equal(vm.runInContext("allowedNav(['permission-management'])",ctx),false);
  vm.runInContext("permissionData.rules[0].occupied=2",ctx);
  assert.match(vm.runInContext('permissionPage()',ctx),/data-action="permission-start" disabled/);

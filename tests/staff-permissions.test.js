@@ -9,8 +9,9 @@ import {permissionSeconds,formatPermissionSeconds} from '../public/permission-cl
 
 let db,sql;
 const people={};
-const roles={captain:'KAPTEN KASIR',line:'CS LINE',a:'KASIR',b:'KASIR',lc:'CS LC'};
+const roles={captain:'KAPTEN KASIR',line:'CS LINE',a:'KASIR',b:'KASIR',lc:'CS LC',lc2:'CS LC'};
 const migration=new URL('../migrations/20261223-staff-permissions.sql',import.meta.url);
+const dailyMigration=new URL('../migrations/20261223-staff-permission-daily-limit.sql',import.meta.url);
 const call=async(who,path,method='GET',body)=>{
  const headers={Origin:'https://dashboard.test',...(body?{'Content-Type':'application/json'}:{}),...(who?{Cookie:'__Host-wdbos='+people[who].token}:{})};
  const response=await api(new Request('https://dashboard.test/api/permissions'+path,{method,headers,body:body?JSON.stringify(body):undefined}),{},sql);
@@ -21,6 +22,7 @@ before(async()=>{
  await db.exec('CREATE SCHEMA otp_dashboard; SET search_path TO otp_dashboard,public;');
  await db.exec(await readFile(new URL('../schema.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(migration,'utf8')); // Migration must be idempotent on a fresh schema.
+ await db.exec(await readFile(dailyMigration,'utf8'));
  const raw={query(q,params=[]){return {q,params,then(resolve,reject){return db.query(q,params).then(r=>r.rows).then(resolve,reject)}}},transaction(queries){return db.transaction(async tx=>{const results=[];for(const {q,params} of queries)results.push((await tx.query(q,params)).rows);return results;});}};
  sql=schemaClient(raw,'otp_dashboard');
  for(const [who,role] of Object.entries(roles)){
@@ -38,6 +40,8 @@ test('permission API enforces login and role, seeds valid types and rules, and q
  assert.deepEqual(staff.types.map(t=>t.name),['Ambil makan','Merokok','Toilet']);
  assert.equal(staff.rules[0].max_concurrent,1);
  assert.equal(staff.rules[0].max_minutes,10);
+ assert.equal(staff.rules[0].max_daily,4);
+ assert.equal(staff.daily.used,0);
  assert.equal((await call('line','')).rules.length,4);
  await assert.rejects(call('a','/rules','PUT',{role:'KASIR',max_concurrent:4,max_minutes:4}),/Akses khusus/);
  await assert.rejects(call('lc','/types','POST',{name:'Dilarang'}),/Akses khusus/);
@@ -98,4 +102,45 @@ test('timer uses persisted timestamps including time beyond an hour',()=>{
  assert.deepEqual(permissionSeconds(p,Date.parse('2026-12-23T00:09:30Z')),{elapsed:570,remaining:30,overdue:false});
  assert.deepEqual(permissionSeconds(p,Date.parse('2026-12-23T00:11:00Z')),{elapsed:660,remaining:-60,overdue:true});
  assert.equal(formatPermissionSeconds(3661),'01:01:01');
+});
+
+test('daily quota is per individual, includes active permission, uses WIB midnight, enforces server limit and preserves settings',async()=>{
+ const type=(await call('lc','')).types[0];
+ await call('line','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:4});
+ await assert.rejects(call('lc','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:99}),/Akses khusus/);
+ await assert.rejects(call('line','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:-1}),/jatah harian/);
+ await assert.rejects(call('line','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:1.5}),/jatah harian/);
+ // Prior day entry, even one second before midnight, is not charged to today.
+ await db.query(`INSERT INTO staff_permissions(id,staff_id,staff_name,role,type_id,type_name,max_minutes,started_at,ended_at,ended_by,ended_by_name)
+ VALUES($1,$2,'lc','CS LC',$3,$4,15,(date_trunc('day',now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')-interval '1 second',(date_trunc('day',now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta'),$2,'lc')`,[crypto.randomUUID(),people.lc.id,type.id,type.name]);
+ assert.equal((await call('lc','')).daily.used,0);
+ for(let i=1;i<=4;i++){
+  const attempts=i===4?await Promise.allSettled([call('lc','/start','POST',{type_id:type.id}),call('lc','/start','POST',{type_id:type.id})]):[{status:'fulfilled',value:await call('lc','/start','POST',{type_id:type.id})}];
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1);
+  const p=attempts.find(r=>r.status==='fulfilled').value.permission;
+  assert.equal(p.max_minutes,15);
+  assert.equal((await call('lc','')).daily.used,i);
+  await call('lc','/'+p.id+'/end','POST',{});
+ }
+ await assert.rejects(call('lc','/start','POST',{type_id:type.id}),/Jatah izin harian Anda telah habis/);
+ assert.equal((await call('lc2','')).daily.used,0);
+ const other=(await call('lc2','/start','POST',{type_id:type.id})).permission;
+ await call('lc2','/'+other.id+'/end','POST',{});
+ // Quota settings update without the daily field (older frontend) must preserve it.
+ await call('captain','/rules','PUT',{role:'CS LC',max_concurrent:1,max_minutes:15});
+ assert.equal((await call('lc','')).rules[0].max_daily,4);
+ // Lowering the limit does not remove history. Zero allows unlimited daily starts.
+ await call('line','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:0});
+ const fifth=(await call('lc','/start','POST',{type_id:type.id})).permission;
+ assert.equal((await call('lc','')).daily.used,5);
+ await call('lc','/'+fifth.id+'/end','POST',{});
+ await call('line','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:1});
+ await db.exec(await readFile(dailyMigration,'utf8'));
+ assert.equal((await call('lc','')).rules[0].max_daily,1);
+ // Simulate rollover: all prior permissions belong to yesterday; subsequent start is allowed.
+ await db.query(`UPDATE staff_permissions SET started_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')-interval '1 hour',ended_at=(date_trunc('day',now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')-interval '45 minutes' WHERE staff_id=$1`,[people.lc.id]);
+ assert.equal((await call('lc','')).daily.used,0);
+ const next=(await call('lc','/start','POST',{type_id:type.id})).permission;
+ await assert.rejects(call('lc','/start','POST',{type_id:type.id}),/Jatah izin harian/);
+ await call('lc','/'+next.id+'/end','POST',{});
 });

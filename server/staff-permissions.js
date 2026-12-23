@@ -5,6 +5,10 @@ const uuid=v=>typeof v==='string'&&/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}
 const fail=(message,status=400)=>{throw Object.assign(new Error(message),{status});};
 const json=data=>Response.json(data,{headers:{'Cache-Control':'no-store'}});
 const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
+// Count a permission on its start date, using midnight-to-midnight WIB.
+const wibStart="(date_trunc('day',statement_timestamp() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')";
+const wibNext="((date_trunc('day',statement_timestamp() AT TIME ZONE 'Asia/Jakarta') + interval '1 day') AT TIME ZONE 'Asia/Jakarta')";
+const dailyCount=staffId=>`(SELECT count(*)::int FROM staff_permissions d WHERE d.staff_id=${staffId} AND d.started_at>=${wibStart} AND d.started_at<${wibNext})`;
 const nameOf=v=>{
  if(typeof v!=='string'||!v.trim()||v.trim().length>80)fail('Nama jenis izin wajib diisi (maksimal 80 karakter).');
  return v.trim().replace(/\s+/g,' ');
@@ -21,21 +25,22 @@ export async function handleStaffPermissions(request,sql,user,admin,b){
  try{
   if(p==='/api/permissions'&&m==='GET'){
    const all=isManager&&new URL(request.url).searchParams.get('scope')!=='self';
-   const [rules,types,active,history]=await sql.transaction([
-    q(`SELECT r.role,r.max_concurrent,r.max_minutes,
+   const [rules,types,active,history,daily]=await sql.transaction([
+    q(`SELECT r.role,r.max_concurrent,r.max_minutes,r.max_daily,
       (SELECT count(*)::int FROM staff_permissions p WHERE p.role=r.role AND p.ended_at IS NULL) AS occupied
       FROM staff_permission_rules r WHERE $1::boolean OR r.role=$2 ORDER BY r.role`,[all,user.role]),
     q('SELECT id,name,active FROM staff_permission_types WHERE active OR $1::boolean ORDER BY lower(name),id',[all]),
     q('SELECT * FROM staff_permissions WHERE ended_at IS NULL AND ($1::boolean OR staff_id=$2) ORDER BY started_at,id',[all,user.id]),
-    q('SELECT * FROM staff_permissions WHERE ended_at IS NOT NULL AND ($1::boolean OR staff_id=$2) ORDER BY started_at DESC,id LIMIT 100',[all,user.id])
+    q('SELECT * FROM staff_permissions WHERE ended_at IS NOT NULL AND ($1::boolean OR staff_id=$2) ORDER BY started_at DESC,id LIMIT 100',[all,user.id]),
+    q(`SELECT ${dailyCount('$1')} AS used,to_char(statement_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS date`,[user.id])
    ],{readOnly:true,isolationLevel:'Repeatable Read'});
-   return json({rules,types,active,history,serverTime:Date.now()});
+   return json({rules,types,active,history,daily:daily[0],serverTime:Date.now()});
   }
   if(p==='/api/permissions/start'&&m==='POST'){
    if(!uuid(b?.type_id))fail('Pilih jenis izin terlebih dahulu.');
    const [rows]=await write(q(`WITH candidate AS (
-     SELECT s.id AS staff_id,s.name AS staff_name,s.role,r.max_minutes,r.max_concurrent,
-            t.id AS type_id,t.name AS type_name
+     SELECT s.id AS staff_id,s.name AS staff_name,s.role,r.max_minutes,r.max_concurrent,r.max_daily,
+            ${dailyCount('s.id')} AS daily_used,t.id AS type_id,t.name AS type_name
      FROM staff s JOIN staff_permission_rules r ON r.role=s.role
      CROSS JOIN staff_permission_types t
      WHERE s.id=$2 AND s.active AND t.id=$3 AND t.active
@@ -44,10 +49,13 @@ export async function handleStaffPermissions(request,sql,user,admin,b){
      SELECT $1,c.staff_id,c.staff_name,c.role,c.type_id,c.type_name,c.max_minutes FROM candidate c
      WHERE NOT EXISTS (SELECT 1 FROM staff_permissions x WHERE x.staff_id=c.staff_id AND x.ended_at IS NULL)
        AND (SELECT count(*) FROM staff_permissions x WHERE x.role=c.role AND x.ended_at IS NULL)<c.max_concurrent
+       AND (c.max_daily=0 OR c.daily_used<c.max_daily)
      ON CONFLICT DO NOTHING RETURNING *
-    ) SELECT * FROM inserted`,[crypto.randomUUID(),user.id,b.type_id]));
-   if(!rows.length)fail('Tidak dapat mulai izin. Kuota role penuh/nonaktif, jenis izin tidak tersedia, atau Anda masih dalam izin.',409);
-   return json({ok:true,permission:rows[0]});
+    ) SELECT (SELECT to_jsonb(i) FROM inserted i) AS permission,
+        (SELECT max_daily>0 AND daily_used>=max_daily FROM candidate) AS daily_exhausted`,[crypto.randomUUID(),user.id,b.type_id]));
+   if(rows[0]?.daily_exhausted&&!rows[0]?.permission)fail('Jatah izin harian Anda telah habis. Izin baru tersedia kembali besok pukul 00:00 WIB.',409);
+   if(!rows[0]?.permission)fail('Tidak dapat mulai izin. Kuota role penuh/nonaktif, jenis izin tidak tersedia, atau Anda masih dalam izin.',409);
+   return json({ok:true,permission:rows[0].permission});
   }
   const end=p.match(/^\/api\/permissions\/([^/]+)\/end$/);
   if(end&&m==='POST'){
@@ -61,9 +69,9 @@ export async function handleStaffPermissions(request,sql,user,admin,b){
   }
   if(p==='/api/permissions/rules'&&m==='PUT'){
    admin();
-   if(!roles.includes(b?.role)||!integer(b.max_concurrent,0,500)||!integer(b.max_minutes,1,240))
-    fail('Kuota harus 0–500 orang dan durasi 1–240 menit.');
-   const [rows]=await write(q('UPDATE staff_permission_rules SET max_concurrent=$2,max_minutes=$3 WHERE role=$1 RETURNING role',[b.role,b.max_concurrent,b.max_minutes]));
+   if(!roles.includes(b?.role)||!integer(b.max_concurrent,0,500)||!integer(b.max_minutes,1,240)||(b.max_daily!==undefined&&!integer(b.max_daily,0,100)))
+    fail('Kuota harus 0–500 orang, durasi 1–240 menit, dan jatah harian 0–100 kali (0 tanpa batas).');
+   const [rows]=await write(q('UPDATE staff_permission_rules SET max_concurrent=$2,max_minutes=$3,max_daily=COALESCE($4::integer,max_daily) WHERE role=$1 RETURNING role',[b.role,b.max_concurrent,b.max_minutes,b.max_daily??null]));
    if(!rows.length)fail('Role tidak tersedia.',404);
    return json({ok:true});
   }
@@ -84,7 +92,7 @@ export async function handleStaffPermissions(request,sql,user,admin,b){
   }
   fail('Endpoint izin tidak ditemukan.',404);
  }catch(e){
-  if(e.code==='42P01')fail('Fitur IZIN belum dimigrasikan. Jalankan SQL migrasi staff-permissions terlebih dahulu.',503);
+  if(e.code==='42P01'||e.code==='42703')fail('Fitur IZIN belum dimigrasikan. Jalankan SQL migrasi staff-permissions terlebih dahulu.',503);
   if(e.code==='23505')fail('Nama jenis izin sudah digunakan.',409);
   throw e;
  }

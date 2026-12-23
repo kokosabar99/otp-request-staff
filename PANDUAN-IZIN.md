@@ -3,7 +3,7 @@
 ## Update database (wajib, sekali sebelum deploy)
 
 1. Buka Supabase SQL Editor pada **database yang digunakan dashboard saat ini**.
-2. Buka file `migrations/20261223-staff-permissions.sql`. Salin seluruh isi, lalu jalankan (Run).
+2. Jalankan `migrations/20261223-staff-permissions.sql`, lalu `migrations/20261223-staff-permission-daily-limit.sql`. Jika fitur IZIN sudah terpasang, cukup jalankan migrasi jatah harian.
 3. Upload isi folder `otpstaff-main` yang sudah diperbarui ke repository lama, lalu deploy Cloudflare Pages seperti biasa. Build command tetap `npm run build` dan output `pages-dist`.
 4. Login kembali atau refresh dashboard.
 
@@ -22,11 +22,11 @@ SQL migrasi membuat tiga tabel tambahan pada schema `otp_dashboard`. Tidak melak
 ## Kapten Kasir dan CS Line
 
 - Buka **KELOLA IZIN**. Staff role lain tidak memiliki akses menu maupun API pengaturan.
-- **Atur kuota & durasi:** maksimal orang bersamaan per role (0–500; 0 menghentikan izin baru), durasi sekali izin (1–240 menit), berlaku untuk izin baru. Default setiap role: 1 orang dan 10 menit, dapat segera diubah.
+- **Atur izin:** maksimal orang bersamaan per role (0–500; 0 menghentikan izin baru), durasi sekali izin (1–240 menit), berlaku untuk izin baru. Default setiap role: 1 orang, 10 menit, dan 4 kali izin per staff per hari, dapat segera diubah. Jatah harian 0 berarti tanpa batas; nilai 1–100 membatasi jumlah izin baru.
 - **Tambah jenis** dan **Edit** untuk mengubah nama serta mengaktifkan/nonaktifkan pilihan. Menonaktifkan tidak menghapus riwayat.
 - Pantau semua staff yang sedang izin, waktu tersisa/terlambat, dan hingga 100 izin selesai terbaru.
 - **Tandai masuk:** gunakan hanya jika staff benar-benar kembali atau untuk mengoreksi izin yang tertinggal; nama pengelola tercatat. Izin staff yang dinonaktifkan juga dapat diselesaikan dengan cara ini.
-- Kuota berlaku per role secara global (gabungan shift). Role, jenis dan durasi yang sudah tercatat dipertahankan untuk izin aktif/selesai, termasuk jika pengaturan berubah. Tidak ada batas jumlah izin per hari.
+- Kuota berlaku per role secara global (gabungan shift). Role, jenis dan durasi yang sudah tercatat dipertahankan untuk izin aktif/selesai, termasuk jika pengaturan berubah. Jatah harian dihitung terpisah untuk setiap staff, termasuk izin yang masih aktif. Reset setiap pukul 00:00 WIB berdasarkan waktu mulai izin; izin yang melewati tengah malam dihitung pada tanggal mulai.
 - IZIN terpisah dari ABSENSI dan CUTI; tidak mengubah jam clock-in maupun jadwal shift. Tidak ada persyaratan clock-in tambahan untuk memulai izin.
 
 ## Pengujian lokal

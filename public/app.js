@@ -959,7 +959,7 @@ async function loadPermissions(force=false){
   const result=await api('/permissions'+(page==='permission'?'?scope=self':''));
   if(version!==permissionVersion||currentPermissionKey()!==key)return;
   permissionOffset=result.serverTime-Date.now();
-  const changed=permissionError||!permissionData||JSON.stringify([result.rules,result.types,result.active,result.history])!==JSON.stringify([permissionData.rules,permissionData.types,permissionData.active,permissionData.history]);
+  const changed=permissionError||!permissionData||JSON.stringify([result.rules,result.types,result.active,result.history,result.daily])!==JSON.stringify([permissionData.rules,permissionData.types,permissionData.active,permissionData.history,permissionData.daily]);
   permissionData=result;permissionError='';
   if(!result.types.some(t=>t.active&&t.id===permissionSelection))permissionSelection='';
   if(changed&&!$('#modal-root').children.length)renderPage();
@@ -988,6 +988,17 @@ function permissionHistory(rows,manager=false){
   '<td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td>'+esc(permissionDate(r.ended_at))+'</td><td class="time">'+formatPermissionSeconds(t.elapsed)+'</td><td>'+r.max_minutes+' menit</td><td>'+pill(t.overdue?'MELEBIHI BATAS':'TEPAT WAKTU',t.overdue?'danger':'success')+'</td><td>'+esc(r.ended_by_name)+'</td></tr>';
  }))+'<p class="muted tiny permission-history-note">Menampilkan hingga 100 izin selesai terbaru.</p></section>';
 }
+function permissionDaily(rule){
+ const used=permissionData?.daily?.used??0,limit=rule?.max_daily??4;
+ return {used,limit,remaining:limit===0?null:Math.max(0,limit-used),exhausted:limit>0&&used>=limit};
+}
+function permissionDailyCard(rule){
+ const d=permissionDaily(rule);
+ return '<div class="permission-daily"><div class="permission-daily-head"><strong>Jatah izin hari ini</strong>'+pill(d.exhausted?'HABIS':'TERSEDIA',d.exhausted?'danger':'success')+'</div>'+
+ '<div class="permission-quota-number'+(d.exhausted?' red':'')+'">'+d.used+' <span>/ '+(d.limit===0?'Tanpa batas':d.limit+' kali')+'</span></div>'+
+ (d.limit>0?'<div class="permission-progress" role="progressbar" aria-label="Jatah izin terpakai" aria-valuenow="'+Math.min(d.limit,d.used)+'" aria-valuemin="0" aria-valuemax="'+d.limit+'"><span style="width:'+Math.min(100,d.used/d.limit*100)+'%"></span></div>':'')+
+ '<div class="permission-daily-caption"><strong class="'+(d.exhausted?'red':'')+'">'+(d.remaining===null?'Tanpa batas harian':'Sisa '+d.remaining+' kali izin')+'</strong><span class="muted tiny">Reset 00:00 WIB</span></div></div>';
+}
 function permissionPage(){
  ensurePermissionView();
  const heading=pageHead('Izin staff','Mulai izin singkat dan catat waktu kembali bekerja.',btn('Perbarui','permission-refresh','','refresh'));
@@ -996,28 +1007,29 @@ function permissionPage(){
  const active=permissionData.active.find(r=>r.staff_id===state.user.id);
  const types=permissionData.types.filter(t=>t.active);
  const available=rule?Math.max(0,rule.max_concurrent-rule.occupied):0;
- const blocked=permissionBusy||!available||!types.length;
+ const daily=permissionDaily(rule);
+ const blocked=permissionBusy||!available||!types.length||daily.exhausted;
  const status=active?'SEDANG IZIN':'TIDAK SEDANG IZIN';
- const reason=!rule?'Pengaturan role belum tersedia.':rule.max_concurrent===0?'Izin untuk role ini sementara dinonaktifkan.':!available?'Kuota izin role sedang penuh. Tunggu staff lain kembali.':!types.length?'Belum ada jenis izin yang aktif.':'Pilih jenis izin, lalu tekan Mulai Izin.';
+ const reason=!rule?'Pengaturan role belum tersedia.':rule.max_concurrent===0?'Izin untuk role ini sementara dinonaktifkan.':daily.exhausted?'Jatah izin harian habis. Tunggu sampai pukul 00:00 WIB.':!available?'Kuota izin role sedang penuh. Tunggu staff lain kembali.':!types.length?'Belum ada jenis izin yang aktif.':'Pilih jenis izin, lalu tekan Mulai Izin.';
  return heading+'<div class="permission-overview"><section class="card permission-frame"><div class="card-head"><h3>'+icon('clock')+' Izin saya</h3>'+pill(status,active?'gold':'success')+'</div><div class="card-body permission-frame-body">'+
- '<div class="permission-person"><strong>'+esc(state.user.name)+'</strong>'+rolePill(state.user.role)+'</div>'+
+ '<div class="permission-person"><strong>'+esc(state.user.name)+'</strong>'+rolePill(state.user.role)+'</div>'+permissionDailyCard(rule)+
  (active?'<div class="permission-countdown"><span class="muted" data-permission-label="'+esc(active.id)+'">'+(permissionSeconds(active,permissionNow()).overdue?'Melebihi batas':'Sisa waktu izin')+'</span>'+permissionTimer(active,true)+'<span class="permission-type">'+esc(active.type_name)+'</span></div>'+
  '<div class="permission-times"><div><small>Mulai izin</small><strong>'+esc(permissionDate(active.started_at))+'</strong></div><div><small>Batas kembali</small><strong>'+esc(permissionDate(new Date(new Date(active.started_at).getTime()+active.max_minutes*60000)))+'</strong></div></div>'+
  '<button class="btn primary wide permission-main-button" data-action="permission-end:'+esc(active.id)+'" '+(permissionBusy?'disabled':'')+'>'+icon('check')+' MASUK / KEMBALI</button><p class="muted tiny">Tekan setelah kembali bekerja.</p>':
  '<div class="permission-idle-icon">'+icon('clock')+'</div><div class="field permission-choice"><label for="permission-type">Jenis izin</label><select id="permission-type" '+(permissionBusy?'disabled':'')+'><option value="">Pilih jenis izin</option>'+types.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===permissionSelection?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></div>'+
- '<button class="btn primary wide permission-main-button" data-action="permission-start" '+(blocked||!permissionSelection?'disabled':'')+'>'+icon('logout')+' MULAI IZIN</button><p class="'+(available?'muted':'red')+' tiny">'+esc(reason)+'</p>')+
+ '<button class="btn primary wide permission-main-button" data-action="permission-start" '+(blocked||!permissionSelection?'disabled':'')+'>'+icon('logout')+' MULAI IZIN</button><p class="'+(available&&!daily.exhausted?'muted':'red')+' tiny">'+esc(reason)+'</p>')+
  '</div></section><section class="card permission-quota"><div class="card-head"><h3>'+icon('users')+' Kuota role</h3>'+rolePill(state.user.role)+'</div><div class="card-body"><div class="permission-quota-number">'+(rule?.occupied??0)+' <span>/ '+(rule?.max_concurrent??0)+' orang</span></div><p class="muted">Sedang izin bersamaan</p><div class="permission-progress"><span style="width:'+Math.min(100,rule?.max_concurrent?100*rule.occupied/rule.max_concurrent:0)+'%"></span></div><div class="permission-facts"><div><small>Slot tersedia</small><strong>'+available+' orang</strong></div><div><small>Durasi maksimal</small><strong>'+(rule?.max_minutes??0)+' menit</strong></div></div><p class="muted tiny">Izin melebihi waktu tetap mengisi kuota sampai staff masuk kembali.</p></div></section></div>'+
  permissionHistory(permissionData.history);
 }
 function permissionManagementPage(){
  ensurePermissionView();
- const heading=pageHead('Kelola izin','Pantau izin aktif, atur kuota dan durasi setiap role, serta jenis izin.',btn('Perbarui','permission-refresh','','refresh'));
+ const heading=pageHead('Kelola izin','Pantau izin aktif, atur kuota bersamaan, durasi, jatah harian per staff dan jenis izin.',btn('Perbarui','permission-refresh','','refresh'));
  if(!permissionData||permissionError)return heading+permissionLoadState();
  const rules=permissionData.rules,active=permissionData.active,types=permissionData.types;
- return heading+'<section class="permission-section"><h2 class="section-title">'+icon('users')+' Kuota dan durasi per role</h2><div class="permission-role-grid">'+roleOrder.map(role=>{
+ return heading+'<section class="permission-section"><h2 class="section-title">'+icon('users')+' Kuota, durasi & jatah harian per role</h2><div class="permission-role-grid">'+roleOrder.map(role=>{
   const r=rules.find(r=>r.role===role);if(!r)return '';
   const full=r.occupied>=r.max_concurrent;
-  return '<div class="card permission-rule-card"><div class="card-body"><div class="permission-rule-heading">'+rolePill(role)+pill(r.max_concurrent===0?'NONAKTIF':full?'PENUH':'TERSEDIA',full?'danger':'success')+'</div><div class="permission-quota-number">'+r.occupied+' <span>/ '+r.max_concurrent+' orang</span></div><div class="permission-progress"><span style="width:'+Math.min(100,r.max_concurrent?100*r.occupied/r.max_concurrent:0)+'%"></span></div><p class="muted">Maksimal <strong>'+r.max_minutes+' menit</strong> sekali izin</p>'+btn('Atur kuota & durasi','permission-rule:'+role,'wide','edit')+'</div></div>';
+  return '<div class="card permission-rule-card"><div class="card-body"><div class="permission-rule-heading">'+rolePill(role)+pill(r.max_concurrent===0?'NONAKTIF':full?'PENUH':'TERSEDIA',full?'danger':'success')+'</div><div class="permission-quota-number">'+r.occupied+' <span>/ '+r.max_concurrent+' orang</span></div><div class="permission-progress"><span style="width:'+Math.min(100,r.max_concurrent?100*r.occupied/r.max_concurrent:0)+'%"></span></div><p class="muted">Maksimal <strong>'+r.max_minutes+' menit</strong> sekali izin</p><p class="muted">Jatah harian per staff: <strong>'+(r.max_daily===0?'Tanpa batas':r.max_daily+' kali')+'</strong></p>'+btn('Atur izin','permission-rule:'+role,'wide','edit')+'</div></div>';
  }).join('')+'</div></section><section class="permission-section"><div class="permission-section-head"><h2 class="section-title">'+icon('clock')+' Staff sedang izin '+pill(active.length+' orang','gold')+'</h2></div>'+
  table(['Nama staff','Role','Jenis izin','Mulai','Batas waktu','Sisa / lebih','Status','Aksi'],active.map(r=>'<tr><td><strong>'+esc(r.staff_name)+'</strong></td><td>'+rolePill(r.role)+'</td><td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td>'+r.max_minutes+' menit</td><td>'+permissionTimer(r)+'</td><td><span class="pill '+(permissionSeconds(r,permissionNow()).overdue?'danger':'gold')+'" data-permission-status="'+esc(r.id)+'">'+(permissionSeconds(r,permissionNow()).overdue?'TERLAMBAT':'SEDANG IZIN')+'</span></td><td>'+btn('Tandai masuk','permission-manager-end:'+r.id,'small','check')+'</td></tr>'))+
  '</section><section class="permission-section"><div class="permission-section-head"><h2 class="section-title">'+icon('list')+' Jenis izin</h2>'+btn('Tambah jenis','permission-add-type','primary','plus')+'</div>'+
@@ -1078,8 +1090,9 @@ async function permissionAction(a,id){
   modal('Pengaturan izin '+esc(r.role),
    field('MAKSIMAL ORANG IZIN BERSAMAAN','max_concurrent','number',r.max_concurrent,'required min="0" max="500" step="1"')+
    field('DURASI MAKSIMAL (MENIT)','max_minutes','number',r.max_minutes,'required min="1" max="240" step="1"')+
-   '<p class="muted tiny">Kuota 0 menghentikan izin baru. Durasi baru berlaku untuk izin berikutnya; izin aktif tidak diubah.</p>',
-   b=>permissionMutation('/permissions/rules','PUT',{role:r.role,max_concurrent:Number(b.max_concurrent),max_minutes:Number(b.max_minutes)},'Pengaturan role disimpan.'));
+   field('MAKSIMAL IZIN PER STAFF PER HARI (KALI)','max_daily','number',r.max_daily??4,'required min="0" max="100" step="1"')+
+   '<p class="muted tiny">Kuota bersamaan 0 menghentikan izin baru. Jatah harian 0 berarti tanpa batas harian. Jatah dihitung dari waktu mulai izin dan reset pukul 00:00 WIB. Durasi baru berlaku untuk izin berikutnya; izin aktif tidak diubah.</p>',
+   b=>permissionMutation('/permissions/rules','PUT',{role:r.role,max_concurrent:Number(b.max_concurrent),max_minutes:Number(b.max_minutes),max_daily:Number(b.max_daily)},'Pengaturan role disimpan.'));
   return;
  }
  if(a==='permission-add-type'||a==='permission-edit-type'){
@@ -1094,7 +1107,7 @@ document.addEventListener('change',e=>{
  if(e.target.id!=='permission-type'||page!=='permission')return;
  permissionSelection=e.target.value;
  const rule=permissionData?.rules.find(r=>r.role===state.user.role),start=$('[data-action="permission-start"]');
- if(start)start.disabled=!permissionSelection||permissionBusy||!rule||rule.occupied>=rule.max_concurrent;
+ if(start)start.disabled=!permissionSelection||permissionBusy||!rule||rule.occupied>=rule.max_concurrent||permissionDaily(rule).exhausted;
 });
 setInterval(()=>{
  if(!permissionPageActive())return;
