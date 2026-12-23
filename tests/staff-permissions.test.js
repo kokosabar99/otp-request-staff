@@ -23,6 +23,7 @@ before(async()=>{
  await db.exec(await readFile(new URL('../schema.sql',import.meta.url),'utf8'));
  await db.exec(await readFile(migration,'utf8')); // Migration must be idempotent on a fresh schema.
  await db.exec(await readFile(dailyMigration,'utf8'));
+ await db.exec(await readFile(new URL('../migrations/20261223-staff-permission-history-delete.sql',import.meta.url),'utf8'));
  const raw={query(q,params=[]){return {q,params,then(resolve,reject){return db.query(q,params).then(r=>r.rows).then(resolve,reject)}}},transaction(queries){return db.transaction(async tx=>{const results=[];for(const {q,params} of queries)results.push((await tx.query(q,params)).rows);return results;});}};
  sql=schemaClient(raw,'otp_dashboard');
  for(const [who,role] of Object.entries(roles)){
@@ -55,10 +56,11 @@ test('shared role quota, per-person unique active session, own return, overdue h
  const winner=results[0].status==='fulfilled'?'a':'b',other=winner==='a'?'b':'a';
  const p=results.find(r=>r.status==='fulfilled').value.permission;
  assert.equal(p.staff_id,people[winner].id);
- assert.equal((await call(other,'')).active.length,0);
+ assert.equal((await call(other,'')).active.length,1);
+ assert.equal((await call(other,'')).active[0].staff_id,people[winner].id);
  assert.equal((await call(other,'')).rules[0].occupied,1);
  assert.equal((await call('captain','')).active.length,1);
- assert.equal((await call('captain','?scope=self')).active.length,0);
+ assert.equal((await call('captain','?scope=self')).active.length,1);
  await assert.rejects(call(winner,'/start','POST',{type_id:type.id}),/Kuota/);
  await assert.rejects(call(other,'/'+p.id+'/end','POST',{}),/tidak dapat diakses/);
  await db.query("UPDATE staff_permissions SET started_at=now()-interval '20 minutes' WHERE id=$1",[p.id]);
@@ -77,6 +79,7 @@ test('shared role quota, per-person unique active session, own return, overdue h
  await assert.rejects(call(winner,'/start','POST',{type_id:type.id}),/Kuota/);
  await call('line','/'+second.id+'/end','POST',{});
  assert.equal((await call(other,'')).history[0].ended_by,people.line.id);
+ assert(!(await call(other,'')).history.some(r=>r.id===p.id));
  assert.equal((await call('captain','')).active.length,0);
  await assert.rejects(call(other,'/'+second.id+'/end','POST',{}),/tidak aktif/);
 });
@@ -143,4 +146,39 @@ test('daily quota is per individual, includes active permission, uses WIB midnig
  const next=(await call('lc','/start','POST',{type_id:type.id})).permission;
  await assert.rejects(call('lc','/start','POST',{type_id:type.id}),/Jatah izin harian/);
  await call('lc','/'+next.id+'/end','POST',{});
+});
+
+test('managers can remove completed histories permanently while daily allowance remains used',async()=>{
+ const type=(await call('lc2','')).types[0];
+ await call('captain','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:10});
+ const active=(await call('lc2','/start','POST',{type_id:type.id})).permission;
+ await assert.rejects(call('lc2','/history'),/Akses khusus/);
+ await assert.rejects(call('lc2','/history/'+active.id,'DELETE',{confirm:true}),/Akses khusus/);
+ await assert.rejects(call('line','/history/'+active.id,'DELETE',{confirm:true}),/masih aktif/);
+ assert(!(await call('line','/history')).rows.some(r=>r.id===active.id));
+ await call('lc2','/'+active.id+'/end','POST',{});
+ const used=(await call('lc2','')).daily.used;
+ assert((await call('line','/history')).rows.some(r=>r.id===active.id));
+ await assert.rejects(call('line','/history/'+active.id,'DELETE',{confirm:false}),/konfirmasi/);
+ assert.equal((await call('line','/history/'+active.id,'DELETE',{confirm:true})).deleted,1);
+ assert(!(await call('lc2','')).history.some(r=>r.id===active.id));
+ assert(!(await call('line','/history')).rows.some(r=>r.id===active.id));
+ assert.equal((await call('lc2','')).daily.used,used);
+ await assert.rejects(call('line','/history/'+active.id,'DELETE',{confirm:true}),/tidak ditemukan/);
+ await call('captain','/rules','PUT',{role:'CS LC',max_concurrent:2,max_minutes:15,max_daily:used});
+ await assert.rejects(call('lc2','/start','POST',{type_id:type.id}),/Jatah izin harian/);
+});
+
+test('bulk cleanup deletes only completed permissions started before cutoff',async()=>{
+ const type=(await call('b','')).types[0];
+ const old=crypto.randomUUID(),active=crypto.randomUUID();
+ await db.query("INSERT INTO staff_permissions(id,staff_id,staff_name,role,type_id,type_name,max_minutes,started_at,ended_at,ended_by,ended_by_name) VALUES($1,$2,'b','KASIR',$3,$4,15,'2019-01-01T00:00:00Z','2019-01-01T00:10:00Z',$2,'b')",[old,people.b.id,type.id,type.name]);
+ await db.query("INSERT INTO staff_permissions(id,staff_id,staff_name,role,type_id,type_name,max_minutes,started_at) VALUES($1,$2,'b','KASIR',$3,$4,15,'2019-01-01T00:00:00Z')",[active,people.b.id,type.id,type.name]);
+ const request=async(path,method='GET',body)=>{const res=await api(new Request('https://dashboard.test/api'+path,{method,headers:{Origin:'https://dashboard.test',Cookie:'__Host-wdbos='+people.captain.token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),{},sql);return res.json();};
+ const before='2020-01-01',inventory=await request('/data-management?before='+before);
+ const scope=inventory.scopes.find(r=>r.id==='permissions');assert.equal(scope.eligible,1);
+ assert.equal((await request('/data-management/permissions','DELETE',{before,expected:1,confirm:true})).deleted,1);
+ assert(!(await call('captain','/history')).rows.some(r=>r.id===old));
+ assert((await call('b','')).active.some(r=>r.id===active));
+ await call('captain','/'+active+'/end','POST',{});
 });

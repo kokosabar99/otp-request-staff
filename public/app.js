@@ -603,11 +603,12 @@ document.addEventListener('dblclick',event=>{
  if(row&&!event.target.closest('button'))void pkAction('pk-open',row.dataset.pkNote);
 });
 // Data management uses an explicit preview and never polls the database in the background.
-let dataManagementView=null;
+let dataManagementView=null,permissionHistoryView=null;
 const dataLabels={
  requests:['Riwayat Request OTP','Request sebelum tanggal batas; request dan persetujuan yang masih berlaku dilindungi.'],
  recap:['Rekap harian / absensi','Absensi sebelum tanggal batas; tanggal hari ini tidak ikut dihapus.'],
  leaves:['Riwayat cuti','Cuti berakhir sebelum tanggal batas atau telah dibatalkan sebelum tanggal batas.'],
+ permissions:['Riwayat izin staff','Hanya izin selesai sebelum tanggal batas. Pilih riwayat untuk menghapus catatan tertentu, termasuk hari ini. Jatah izin hari ini tetap dihitung.'],
  audit:['Log aktivitas','Hapus seluruh log umum, termasuk hari ini. Penanda sistem yang dibutuhkan dan catatan penghapusan baru tetap tersimpan.']
 };
 const formatDataCount=n=>Number(n).toLocaleString('id-ID');
@@ -621,8 +622,8 @@ function dataManagementPage(){
  const scopes=Object.keys(dataLabels).map(id=>available.find(row=>row.id===id)).filter(Boolean);
  const total=scopes.reduce((sum,row)=>sum+Number(row.total),0),eligible=scopes.reduce((sum,row)=>sum+Number(row.eligible),0);
  return header+controls+`<div class="metrics data-cleanup-metrics">${metric('Total riwayat',formatDataCount(total),'Riwayat aktivitas staff','list')}${metric('Bisa dihapus',formatDataCount(eligible),'Sesuai aturan pembersihan','trash')}</div><div class="section-title"><h3>Riwayat yang dapat dibersihkan</h3></div>`+
- table(['Jenis data','Total','Bisa dihapus','Dipertahankan','Aksi'],scopes.map(row=>`<tr><td><strong>${esc(dataLabels[row.id][0])}</strong><div class="muted tiny">${esc(dataLabels[row.id][1])}</div></td><td>${formatDataCount(row.total)}</td><td>${pill(formatDataCount(row.eligible),row.eligible?'gold':'')}</td><td><span class="muted">${formatDataCount(Number(row.total)-Number(row.eligible))}</span></td><td><div class="actions cleanup-row-actions"><button class="btn small danger" data-action="data-delete:${esc(row.id)}" ${row.eligible?'':'disabled'} title="${row.eligible?'Hapus data yang memenuhi kriteria':'Tidak ada data yang memenuhi kriteria'}">${icon('trash')} Hapus permanen</button>${row.id==='requests'?btn('Pilih riwayat','data-requests','small','list'):row.id==='recap'?btn('Pilih absensi','data-recap','small','calendar'):''}</div>${!row.eligible&&row.total?'<div class="muted tiny">Di luar kriteria atau masih digunakan</div>':''}</td></tr>`))+
- `<p class="muted tiny">Akun staff, akun OTP, kategori, shift, dan pengaturan tetap dikelola melalui menu masing-masing.</p>`;
+ table(['Jenis data','Total','Bisa dihapus','Dipertahankan','Aksi'],scopes.map(row=>`<tr><td><strong>${esc(dataLabels[row.id][0])}</strong><div class="muted tiny">${esc(dataLabels[row.id][1])}</div></td><td>${formatDataCount(row.total)}</td><td>${pill(formatDataCount(row.eligible),row.eligible?'gold':'')}</td><td><span class="muted">${formatDataCount(Number(row.total)-Number(row.eligible))}</span></td><td><div class="actions cleanup-row-actions"><button class="btn small danger" data-action="data-delete:${esc(row.id)}" ${row.eligible?'':'disabled'} title="${row.eligible?'Hapus data yang memenuhi kriteria':'Tidak ada data yang memenuhi kriteria'}">${icon('trash')} Hapus permanen</button>${row.id==='requests'?btn('Pilih riwayat','data-requests','small','list'):row.id==='recap'?btn('Pilih absensi','data-recap','small','calendar'):row.id==='permissions'?btn('Pilih riwayat','data-permissions:0','small','list'):''}</div>${!row.eligible&&row.total?'<div class="muted tiny">Di luar kriteria atau masih digunakan</div>':''}</td></tr>`))+
+ `<p class="muted tiny">Akun staff, akun OTP, kategori, shift, dan pengaturan tetap dikelola melalui menu masing-masing.</p>`+permissionCleanupPanel();
 }
 async function loadDataManagement(before=today()){
  if(!isAdmin()||page!=='data-management')return;
@@ -631,17 +632,52 @@ async function loadDataManagement(before=today()){
  catch(e){view.error=e.message;}
  if(dataManagementView===view&&state?.user.id===view.userId&&page==='data-management')renderPage();
 }
+function permissionCleanupPanel(){
+ const v=permissionHistoryView;
+ if(!v||v.userId!==state.user.id)return '';
+ const controls='<div class="permission-section-head"><h2 class="section-title">'+icon('list')+' Riwayat izin staff</h2>'+btn('Tutup','data-permissions-close','','close')+'</div>';
+ if(!v.data)return '<section class="permission-section" id="permission-cleanup">'+controls+empty(v.error?'Gagal memuat riwayat':'Memuat riwayat izin…',v.error||'')+'</section>';
+ const {rows,total}=v.data;
+ const pages=Math.max(1,Math.ceil(total/50)),number=Math.floor(v.offset/50)+1;
+ return '<section class="permission-section" id="permission-cleanup">'+controls+
+ '<p class="muted tiny permission-history-note">Hapus catatan izin yang sudah selesai. Penghapusan permanen tidak menambah sisa jatah izin harian.</p>'+
+ permissionHistory(rows,true,false)+
+ '<div class="actions permission-history-pages"><span class="muted tiny">Halaman '+number+' dari '+pages+' · '+formatDataCount(total)+' catatan</span>'+
+ (v.offset>0?btn('Sebelumnya','data-permissions:'+Math.max(0,v.offset-50),'small','list'):'')+
+ (v.offset+50<total?btn('Berikutnya','data-permissions:'+(v.offset+50),'small','list'):'')+'</div></section>';
+}
+async function loadPermissionCleanup(offset=0,scroll=false){
+ if(!isAdmin()||page!=='data-management')return;
+ const v={userId:state.user.id,offset,data:null,error:''};permissionHistoryView=v;renderPage();
+ try{
+  v.data=await api('/permissions/history?offset='+offset);
+  if(permissionHistoryView!==v||state?.user.id!==v.userId||page!=='data-management')return;
+  if(offset>0&&offset>=v.data.total)return loadPermissionCleanup(Math.max(0,Math.floor((v.data.total-1)/50)*50),scroll);
+ }catch(e){v.error=e.message;}
+ if(permissionHistoryView===v&&state?.user.id===v.userId&&page==='data-management'){renderPage();if(scroll)$('#permission-cleanup')?.scrollIntoView({behavior:'smooth',block:'start'});}
+}
+async function deletePermissionHistory(id){
+ if(!isAdmin()||page!=='data-management')return;
+ const v=permissionHistoryView,r=v?.data?.rows.find(row=>row.id===id);
+ if(!r)return;
+ await confirmAction('Hapus riwayat izin?', ['Riwayat izin ',{strong:r.staff_name},' — '+r.type_name+' ('+permissionDate(r.started_at)+') akan dihapus permanen. Jatah izin harian yang sudah dipakai tetap dihitung.'],async()=>{
+  await api('/permissions/history/'+id,'DELETE',{confirm:true});
+  await loadDataManagement(dataManagementView?.before||today());
+  await loadPermissionCleanup(v.offset);
+  toast('Riwayat izin staff dihapus permanen.');
+ },'Hapus permanen');
+}
 async function purgeDataScope(id){
  if(!isAdmin()||page!=='data-management'||!Object.hasOwn(dataLabels,id))return;
  const view=dataManagementView,row=view?.data?.scopes.find(r=>r.id===id);
  if(!row||!row.eligible)return;
  if($('#data-before')?.value!==view.before){await loadDataManagement($('#data-before')?.value);toast('Jumlah diperbarui. Periksa sebelum menghapus.');return;}
- await confirmAction('Hapus data permanen?',[{strong:formatDataCount(row.eligible)+' baris '+dataLabels[id][0]},' akan dihapus permanen dari database. ',['requests','recap','leaves'].includes(id)?'Batas tanggal: '+view.before+' (WIB, tidak termasuk tanggal batas). ':'',dataLabels[id][1],' Tindakan ini tidak bisa dibatalkan.'],async()=>{
+ await confirmAction('Hapus data permanen?',[{strong:formatDataCount(row.eligible)+' baris '+dataLabels[id][0]},' akan dihapus permanen dari database. ',['requests','recap','leaves','permissions'].includes(id)?'Batas tanggal: '+view.before+' (WIB, tidak termasuk tanggal batas). ':'',dataLabels[id][1],' Tindakan ini tidak bisa dibatalkan.'],async()=>{
   let result;
   try{result=await api('/data-management/'+id,'DELETE',{before:view.before,expected:row.eligible,confirm:true,auditBefore:view.data.auditBefore});}
   catch(error){if(error.status===409)await loadDataManagement(view.before);throw error;}
   if(id!=='audit')await refresh(true).catch(()=>{});
-  await loadDataManagement(view.before);toast(formatDataCount(result.deleted)+' baris dihapus.'+(id==='audit'?' Penanda sistem dan aktivitas baru dapat tetap tercatat.':''));
+  await loadDataManagement(view.before);if(id==='permissions'&&permissionHistoryView)await loadPermissionCleanup(permissionHistoryView.offset);toast(formatDataCount(result.deleted)+' baris dihapus.'+(id==='audit'?' Penanda sistem dan aktivitas baru dapat tetap tercatat.':''));
  },'Hapus permanen');
 }
 async function removeStaffFromDirectory(kind,id){
@@ -980,13 +1016,27 @@ function permissionTimer(p,large=false){
  const t=permissionSeconds(p,permissionNow());
  return '<span class="permission-timer'+(large?' permission-timer-large':'')+(t.overdue?' red':'')+'" data-permission-timer="'+esc(p.id)+'">'+formatPermissionSeconds(Math.abs(t.remaining))+'</span>';
 }
-function permissionHistory(rows,manager=false){
- return '<section class="permission-section"><h2 class="section-title">'+icon('list')+' Riwayat izin'+(manager?' staff':' saya')+'</h2>'+
- table([...(manager?['Staff','Role']:[]),'Jenis izin','Mulai','Masuk kembali','Durasi','Batas','Status','Dicatat oleh'],rows.map(r=>{
+function permissionHistory(rows,manager=false,heading=true){
+ return '<section class="permission-section">'+(heading?'<h2 class="section-title">'+icon('list')+' Riwayat izin'+(manager?' staff':' saya')+'</h2>':'')+
+ table([...(manager?['Staff','Role']:[]),'Jenis izin','Mulai','Masuk kembali','Durasi','Batas','Status','Dicatat oleh',...(manager?['Aksi']:[])],rows.map(r=>{
   const t=permissionSeconds(r);
   return '<tr>'+(manager?'<td><strong>'+esc(r.staff_name)+'</strong></td><td>'+rolePill(r.role)+'</td>':'')+
-  '<td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td>'+esc(permissionDate(r.ended_at))+'</td><td class="time">'+formatPermissionSeconds(t.elapsed)+'</td><td>'+r.max_minutes+' menit</td><td>'+pill(t.overdue?'MELEBIHI BATAS':'TEPAT WAKTU',t.overdue?'danger':'success')+'</td><td>'+esc(r.ended_by_name)+'</td></tr>';
- }))+'<p class="muted tiny permission-history-note">Menampilkan hingga 100 izin selesai terbaru.</p></section>';
+  '<td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td>'+esc(permissionDate(r.ended_at))+'</td><td class="time">'+formatPermissionSeconds(t.elapsed)+'</td><td>'+r.max_minutes+' menit</td><td>'+pill(t.overdue?'MELEBIHI BATAS':'TEPAT WAKTU',t.overdue?'danger':'success')+'</td><td>'+esc(r.ended_by_name)+'</td>'+(manager?'<td>'+btn('Hapus','data-permission-delete:'+r.id,'small danger','trash')+'</td>':'')+'</tr>';
+ }))+(manager?'':'<p class="muted tiny permission-history-note">Menampilkan hingga 100 izin selesai terbaru.</p>')+'</section>';
+}
+function permissionActiveList(rows){
+ const manager=isAdmin();
+ return '<section class="permission-section permission-active-list"><div class="permission-section-head"><h2 class="section-title">'+icon('users')+' Staff sedang izin '+pill(rows.length+' orang',rows.length?'gold':'success')+'</h2></div>'+
+ (rows.length?table(['Nama staff','Role','Jenis izin','Mulai','Sudah izin','Sisa / lebih','Status',...(manager?['Aksi']:[])],rows.map(r=>{
+  const t=permissionSeconds(r,permissionNow());
+  return '<tr><td><strong>'+esc(r.staff_name)+'</strong>'+(r.staff_id===state.user.id?' <span class="muted tiny">(Anda)</span>':'')+'</td><td>'+rolePill(r.role)+'</td><td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td><strong class="permission-timer" data-permission-elapsed="'+esc(r.id)+'">'+formatPermissionSeconds(t.elapsed)+'</strong></td><td>'+permissionTimer(r)+'</td><td><span class="pill '+(t.overdue?'danger':'gold')+'" data-permission-status="'+esc(r.id)+'">'+(t.overdue?'TERLAMBAT':'SEDANG IZIN')+'</span></td>'+(manager?'<td>'+btn('Tandai masuk','permission-manager-end:'+r.id,'small','check')+'</td>':'')+'</tr>';
+ })):'<div class="card">'+empty('Tidak ada staff sedang izin','Daftar akan diperbarui otomatis.','check')+'</div>')+'</section>';
+}
+function permissionTypeButtons(types){
+ return '<div class="permission-choice"><div class="permission-choice-label">Jenis izin</div><div class="permission-choice-grid" role="group" aria-label="Pilih jenis izin">'+types.map(t=>{
+  const selected=t.id===permissionSelection;
+  return '<button type="button" class="btn permission-choice-button'+(selected?' selected':'')+'" data-action="permission-select:'+esc(t.id)+'" aria-pressed="'+selected+'" '+(permissionBusy?'disabled':'')+'>'+icon(selected?'check':'clock')+'<span>'+esc(t.name)+'</span></button>';
+ }).join('')+'</div></div>';
 }
 function permissionDaily(rule){
  const used=permissionData?.daily?.used??0,limit=rule?.max_daily??4;
@@ -1016,32 +1066,31 @@ function permissionPage(){
  (active?'<div class="permission-countdown"><span class="muted" data-permission-label="'+esc(active.id)+'">'+(permissionSeconds(active,permissionNow()).overdue?'Melebihi batas':'Sisa waktu izin')+'</span>'+permissionTimer(active,true)+'<span class="permission-type">'+esc(active.type_name)+'</span></div>'+
  '<div class="permission-times"><div><small>Mulai izin</small><strong>'+esc(permissionDate(active.started_at))+'</strong></div><div><small>Batas kembali</small><strong>'+esc(permissionDate(new Date(new Date(active.started_at).getTime()+active.max_minutes*60000)))+'</strong></div></div>'+
  '<button class="btn primary wide permission-main-button" data-action="permission-end:'+esc(active.id)+'" '+(permissionBusy?'disabled':'')+'>'+icon('check')+' MASUK / KEMBALI</button><p class="muted tiny">Tekan setelah kembali bekerja.</p>':
- '<div class="permission-idle-icon">'+icon('clock')+'</div><div class="field permission-choice"><label for="permission-type">Jenis izin</label><select id="permission-type" '+(permissionBusy?'disabled':'')+'><option value="">Pilih jenis izin</option>'+types.map(t=>'<option value="'+esc(t.id)+'" '+(t.id===permissionSelection?'selected':'')+'>'+esc(t.name)+'</option>').join('')+'</select></div>'+
+ permissionTypeButtons(types)+
  '<button class="btn primary wide permission-main-button" data-action="permission-start" '+(blocked||!permissionSelection?'disabled':'')+'>'+icon('logout')+' MULAI IZIN</button><p class="'+(available&&!daily.exhausted?'muted':'red')+' tiny">'+esc(reason)+'</p>')+
  '</div></section><section class="card permission-quota"><div class="card-head"><h3>'+icon('users')+' Kuota role</h3>'+rolePill(state.user.role)+'</div><div class="card-body"><div class="permission-quota-number">'+(rule?.occupied??0)+' <span>/ '+(rule?.max_concurrent??0)+' orang</span></div><p class="muted">Sedang izin bersamaan</p><div class="permission-progress"><span style="width:'+Math.min(100,rule?.max_concurrent?100*rule.occupied/rule.max_concurrent:0)+'%"></span></div><div class="permission-facts"><div><small>Slot tersedia</small><strong>'+available+' orang</strong></div><div><small>Durasi maksimal</small><strong>'+(rule?.max_minutes??0)+' menit</strong></div></div><p class="muted tiny">Izin melebihi waktu tetap mengisi kuota sampai staff masuk kembali.</p></div></section></div>'+
- permissionHistory(permissionData.history);
+ permissionActiveList(permissionData.active)+permissionHistory(permissionData.history);
 }
 function permissionManagementPage(){
  ensurePermissionView();
- const heading=pageHead('Kelola izin','Pantau izin aktif, atur kuota bersamaan, durasi, jatah harian per staff dan jenis izin.',btn('Perbarui','permission-refresh','','refresh'));
+ const heading=pageHead('Kelola izin','Atur kuota bersamaan, durasi, jatah harian per staff dan jenis izin.',btn('Perbarui','permission-refresh','','refresh'));
  if(!permissionData||permissionError)return heading+permissionLoadState();
- const rules=permissionData.rules,active=permissionData.active,types=permissionData.types;
+ const rules=permissionData.rules,types=permissionData.types;
  return heading+'<section class="permission-section"><h2 class="section-title">'+icon('users')+' Kuota, durasi & jatah harian per role</h2><div class="permission-role-grid">'+roleOrder.map(role=>{
   const r=rules.find(r=>r.role===role);if(!r)return '';
   const full=r.occupied>=r.max_concurrent;
   return '<div class="card permission-rule-card"><div class="card-body"><div class="permission-rule-heading">'+rolePill(role)+pill(r.max_concurrent===0?'NONAKTIF':full?'PENUH':'TERSEDIA',full?'danger':'success')+'</div><div class="permission-quota-number">'+r.occupied+' <span>/ '+r.max_concurrent+' orang</span></div><div class="permission-progress"><span style="width:'+Math.min(100,r.max_concurrent?100*r.occupied/r.max_concurrent:0)+'%"></span></div><p class="muted">Maksimal <strong>'+r.max_minutes+' menit</strong> sekali izin</p><p class="muted">Jatah harian per staff: <strong>'+(r.max_daily===0?'Tanpa batas':r.max_daily+' kali')+'</strong></p>'+btn('Atur izin','permission-rule:'+role,'wide','edit')+'</div></div>';
- }).join('')+'</div></section><section class="permission-section"><div class="permission-section-head"><h2 class="section-title">'+icon('clock')+' Staff sedang izin '+pill(active.length+' orang','gold')+'</h2></div>'+
- table(['Nama staff','Role','Jenis izin','Mulai','Batas waktu','Sisa / lebih','Status','Aksi'],active.map(r=>'<tr><td><strong>'+esc(r.staff_name)+'</strong></td><td>'+rolePill(r.role)+'</td><td>'+esc(r.type_name)+'</td><td>'+esc(permissionDate(r.started_at))+'</td><td>'+r.max_minutes+' menit</td><td>'+permissionTimer(r)+'</td><td><span class="pill '+(permissionSeconds(r,permissionNow()).overdue?'danger':'gold')+'" data-permission-status="'+esc(r.id)+'">'+(permissionSeconds(r,permissionNow()).overdue?'TERLAMBAT':'SEDANG IZIN')+'</span></td><td>'+btn('Tandai masuk','permission-manager-end:'+r.id,'small','check')+'</td></tr>'))+
- '</section><section class="permission-section"><div class="permission-section-head"><h2 class="section-title">'+icon('list')+' Jenis izin</h2>'+btn('Tambah jenis','permission-add-type','primary','plus')+'</div>'+
- table(['Nama jenis izin','Status','Aksi'],types.map(t=>'<tr><td><strong>'+esc(t.name)+'</strong></td><td>'+pill(t.active?'AKTIF':'NONAKTIF',t.active?'success':'danger')+'</td><td>'+btn('Edit','permission-edit-type:'+t.id,'small','edit')+'</td></tr>'))+'</section>'+
- permissionHistory(permissionData.history,true);
+ }).join('')+'</div></section><section class="permission-section"><div class="permission-section-head"><h2 class="section-title">'+icon('list')+' Jenis izin</h2>'+btn('Tambah jenis','permission-add-type','primary','plus')+'</div>'+
+ '<div class="permission-type-grid">'+types.map(t=>'<article class="card permission-type-card"><div class="card-body"><div class="permission-rule-heading"><span class="permission-type-symbol">'+icon('clock')+'</span>'+pill(t.active?'AKTIF':'NONAKTIF',t.active?'success':'danger')+'</div><strong>'+esc(t.name)+'</strong>'+btn('Edit jenis','permission-edit-type:'+t.id,'wide','edit')+'</div></article>').join('')+'</div></section>';
+
 }
 function updatePermissionTimers(){
  if(!permissionPageActive()||!permissionData||permissionKey!==currentPermissionKey())return;
  for(const p of permissionData.active){
   const t=permissionSeconds(p,permissionNow());
-  const timer=$('[data-permission-timer="'+p.id+'"]');
-  if(timer){timer.textContent=formatPermissionSeconds(Math.abs(t.remaining));timer.classList.toggle('red',t.overdue);}
+  document.querySelectorAll('[data-permission-timer="'+p.id+'"]').forEach(timer=>{timer.textContent=formatPermissionSeconds(Math.abs(t.remaining));timer.classList.toggle('red',t.overdue);});
+  const elapsed=$('[data-permission-elapsed="'+p.id+'"]');
+  if(elapsed)elapsed.textContent=formatPermissionSeconds(t.elapsed);
   const label=$('[data-permission-label="'+p.id+'"]');
   if(label)label.textContent=t.overdue?'Melebihi batas':'Sisa waktu izin';
   const status=$('[data-permission-status="'+p.id+'"]');
@@ -1073,6 +1122,10 @@ async function permissionAction(a,id){
  if(!permissionPageActive())return;
  if(a==='permission-refresh'){await loadPermissions(true);return;}
  if(permissionBusy||!permissionData||permissionError)return;
+ if(a==='permission-select'&&page==='permission'){
+  if(!permissionData.types.some(t=>t.active&&t.id===id))return;
+  permissionSelection=id;renderPage();$('[data-action="permission-select:'+id+'"]')?.focus();return;
+ }
  if(a==='permission-start'&&page==='permission'){
   if(!permissionSelection)return;
   await permissionMutation('/permissions/start','POST',{type_id:permissionSelection},'Izin dimulai.');return;
@@ -1080,11 +1133,11 @@ async function permissionAction(a,id){
  if(a==='permission-end'&&page==='permission'){
   await permissionMutation('/permissions/'+id+'/end','POST',{},'Selamat kembali bekerja.');return;
  }
- if(!isAdmin()||page!=='permission-management')return;
- if(a==='permission-manager-end'){
+ if(a==='permission-manager-end'&&isAdmin()&&page==='permission'){
   const r=permissionData.active.find(p=>p.id===id);if(!r)return;
   await confirmAction('Tandai staff sudah masuk?',r.staff_name+' — pastikan staff benar-benar sudah kembali bekerja.',()=>permissionMutation('/permissions/'+id+'/end','POST',{},'Izin staff selesai.'),'Tandai masuk','primary');return;
  }
+ if(!isAdmin()||page!=='permission-management')return;
  if(a==='permission-rule'){
   const r=permissionData.rules.find(r=>r.role===id);if(!r)return;
   modal('Pengaturan izin '+esc(r.role),
@@ -1103,12 +1156,6 @@ async function permissionAction(a,id){
    b=>permissionMutation('/permissions/types'+(t?'/'+t.id:''),t?'PUT':'POST',t?{name:b.name,active:b.active==='true'}:{name:b.name},'Jenis izin disimpan.'));
  }
 }
-document.addEventListener('change',e=>{
- if(e.target.id!=='permission-type'||page!=='permission')return;
- permissionSelection=e.target.value;
- const rule=permissionData?.rules.find(r=>r.role===state.user.role),start=$('[data-action="permission-start"]');
- if(start)start.disabled=!permissionSelection||permissionBusy||!rule||rule.occupied>=rule.max_concurrent||permissionDaily(rule).exhausted;
-});
 setInterval(()=>{
  if(!permissionPageActive())return;
  updatePermissionTimers();
@@ -1118,7 +1165,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&permissio
 
 
 function renderPage(){desktopNotifications.sync(state);if(!page||!allowedNav([page]))page=defaultPage();if(page==='data-management'&&isAdmin()&&dataManagementView?.userId!==state.user.id)queueMicrotask(()=>{if(page==='data-management'&&dataManagementView?.userId!==state.user.id)void loadDataManagement();});const map={dashboard,shift:isAdmin()?shiftPage:shiftRosterPage,staff:staffPage,whitelist:wlPage,otp:()=>otpPage(false),request:()=>otpPage(true),'live-chat':liveChatPage,pk:pkPage,attendance:attendancePage,permission:permissionPage,'permission-management':permissionManagementPage,recap:recapPage,'data-management':dataManagementPage,background:backgroundPage};$('#main').innerHTML=!page?empty('Belum ada menu aktif','Hubungi Kapten Kasir atau CS Line untuk mengatur menu.'):canUseMenu(page,state.user.role)?map[page]():pageHead(navs.find(([id])=>id===page)[1],'')+empty('Akses terbatas','Menu ini memerlukan izin role yang sesuai.','lock');if(page==='background')renderBackgroundPreview();document.querySelectorAll('.nav button,.mobile-nav [data-page]').forEach(b=>{b.classList.toggle('active',b.dataset.page===page);if(b.dataset.page===page)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current');});}
-function go(p){if(!navs.some(n=>n[0]===p&&allowedNav(n)))return;if(page!==p&&(['permission','permission-management'].includes(page)||['permission','permission-management'].includes(p)))resetPermissionView();if(page!==p&&(page==='background'||p==='background'))clearBackgroundDraft();page=p;if(['dashboard','attendance','request'].includes(p))lastRequestAttempt=0;if(p==='pk')pkView=null;if(p==='data-management')dataManagementView=null;rememberPage();search='';window.scrollTo({top:0,behavior:'instant'});renderPage();if(p==='recap'&&isAdmin())loadRecapRange().catch(e=>toast(e.message));if(p==='data-management'&&isAdmin()&&dataManagementView?.userId!==state.user.id)void loadDataManagement();}
+function go(p){if(!navs.some(n=>n[0]===p&&allowedNav(n)))return;if(page!==p&&(['permission','permission-management'].includes(page)||['permission','permission-management'].includes(p)))resetPermissionView();if(page!==p&&(page==='background'||p==='background'))clearBackgroundDraft();page=p;if(['dashboard','attendance','request'].includes(p))lastRequestAttempt=0;if(p==='pk')pkView=null;if(p==='data-management'){dataManagementView=null;permissionHistoryView=null;}rememberPage();search='';window.scrollTo({top:0,behavior:'instant'});renderPage();if(p==='recap'&&isAdmin())loadRecapRange().catch(e=>toast(e.message));if(p==='data-management'&&isAdmin()&&dataManagementView?.userId!==state.user.id)void loadDataManagement();}
 function modal(title,body,onSubmit){lastFocus=document.activeElement;$('#modal-root').innerHTML=`<div class="modal-overlay"><section class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title"><div class="modal-head"><h2 id="modal-title">${title}</h2><button class="icon-btn" data-action="close-modal" aria-label="Tutup">${icon('close')}</button></div><div class="modal-body">${onSubmit?`<form id="modal-form">${body}<div class="form-error" role="alert"></div><div class="modal-actions">${btn('Batal','close-modal')}<button class="btn primary" type="submit">Simpan</button></div></form>`:body}</div></section></div>`;$('#modal-root').querySelector('input,select,button')?.focus();if(onSubmit)$('#modal-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,button=f.querySelector('[type=submit]');button.disabled=true;try{await onSubmit(Object.fromEntries(new FormData(f)));closeModal();render();}catch(e){f.querySelector('.form-error').textContent=e.message;}finally{button.disabled=false;}};}
 let codeTimer;function closeModal(){stopQrCamera();qrImportSession=null;cleanupOtpExport();clearInterval(codeTimer);activeQrPaste=null;if(qrPreviewUrl){URL.revokeObjectURL(qrPreviewUrl);qrPreviewUrl='';}$('#modal-root').innerHTML='';lastFocus?.focus();}
 function selectField(label,name,options,value=''){return `<div class="field"><label for="f-${name}">${label}</label><select name="${name}" id="f-${name}">${options.map(o=>`<option value="${esc(o[0])}" ${o[0]===value?'selected':''}>${esc(o[1])}</option>`).join('')}</select></div>`;}
@@ -1421,7 +1468,7 @@ async function toggleAutoApprove(){
   toast(autoApprove?'Auto Approve aktif.':'Auto Approve nonaktif.');
  }finally{autoApproveBusy=false;}
 }
-async function action(raw,button){const [a,id]=raw.split(':');if(a.startsWith('permission-'))return permissionAction(a,id);if(a==='theme-music'){themeMusic.toggle();return;}if(a.startsWith('background-'))return backgroundAction(a,id);if(a.startsWith('pk-'))return pkAction(a,id);if(['add-leave','edit-leave','cancel-leave'].includes(a)&&(page!=='staff'||!isAdmin()))return;switch(a){case'control-center':controlCenter();break;case'menu-visibility':await changeMenuVisibility(button);break;case'mobile-menu':mobileMenu();break;case'install-app':{const result=await installPwa();if(result==='manual')modal('Pasang OTP Request','<p>Android: buka menu browser lalu pilih Install aplikasi atau Tambahkan ke layar utama.</p><p style="margin-top:12px">iPhone/iPad: buka melalui Safari, tekan Bagikan lalu Tambahkan ke Layar Utama.</p>');break;}case'check-register-name':await checkRegistrationName();break;case'auth-register':authMode='register';renderAuth();break;case'auth-login':authMode='login';renderAuth();break;case'auth-setup':authMode='setup';renderAuth();break;case'close-modal':closeModal();break;case'logout':if(!demo)await api('/logout','POST',{});demo=false;state=null;sessionStorage.removeItem('wdbos-demo');renderAuth();break;case'notifications':{if(!isAdmin())break;const permission=await desktopNotifications.enable();toast(permission==='granted'?'Notifikasi desktop aktif · otomatis ditutup setelah 10 detik.':permission==='denied'?'Notifikasi diblokir. Izinkan notifikasi di pengaturan situs browser.':'Browser ini belum mendukung notifikasi desktop.');break;}case'otp-history':await showOtpHistory(Number(id));break;case'delete-otp-history-range':await deleteOtpHistoryRange();break;case'delete-otp-history':if(isAdmin()&&page==='data-management')await confirmAction('Hapus riwayat OTP?','Permintaan ini akan dihapus permanen dan persetujuan OTP yang masih aktif akan dicabut.',async()=>{await api('/requests/'+id,'DELETE',{});await refresh(true);await loadDataManagement(dataManagementView?.before||today());toast('Riwayat OTP dihapus permanen.');},'Hapus permanen');break;case'auto-approve':await toggleAutoApprove();break;case'refresh':await refresh();toast('Data berhasil diperbarui.');break;case'go-whitelist':go('whitelist');break;case'go-request':go('request');break;case'go-attendance':go('attendance');break;case'add-shift':editShift();break;case'edit-shift':editShift(id);break;case'delete-shift':await confirmAction('Nonaktifkan shift?','Staff pada shift ini tidak dapat Clock In sampai shift diaktifkan kembali.',()=>mutate('/shifts/'+id,'DELETE',{},()=>state.shifts.find(s=>s.id===id).active=false));break;case'register-whitelist':registerWhitelist(id);break;case'add-whitelist':addWhitelist();break;case'delete-whitelist':case'delete-staff':await removeStaffFromDirectory(a==='delete-whitelist'?'whitelist':'staff',id);break;case'data-reload':await loadDataManagement($('#data-before')?.value);break;case'data-cutoff':await loadDataManagement(rangeStart(Number(id)));break;case'data-delete':await purgeDataScope(id);break;case'data-recap':await showCleanupRecap();break;case'data-recap-filter':await showCleanupRecap($('#cleanup-recap-from')?.value,$('#cleanup-recap-to')?.value);break;case'data-requests':await showOtpHistory(0);break;case'edit-staff':editStaff(id);break;case'add-leave':leaveForm();break;case'edit-leave':leaveForm(id);break;case'cancel-leave':await confirmAction('Batalkan cuti staff?','Jadwal cuti dibatalkan. Atur ulang shift staff melalui menu Staff agar masuk tabel pagi atau malam.',()=>mutate('/leaves/'+id+'/cancel','POST',{},()=>{state.leaves.find(l=>l.id===id).cancelled_at=new Date().toISOString();}));break;case'toggle-category':toggleCategory(id);break;case'add-category':categoryForm();break;case'edit-category':categoryForm(id);break;case'delete-category':if(!isAdmin())return;if(state.accounts.some(a=>a.category_id===id))throw new Error('Kategori masih berisi akun OTP. Pindahkan atau nonaktifkan semua akun terlebih dahulu.');await confirmAction('Arsipkan kategori OTP?', 'Kategori akan diarsipkan. Gunakan Kelola Data untuk menghapus permanen kategori yang tidak lagi memiliki akun OTP.',()=>mutate('/categories/'+id,'DELETE',{},()=>state.categories=state.categories.filter(c=>c.id!==id)));break;case'edit-account':accountForm({...state.accounts.find(a=>a.id===id)},id);break;case'add-account':accountForm();break;case'import-qr':importQR();break;case'recover-otp':openOtpRecovery();break;case'delete-account':await confirmAction('Nonaktifkan akun OTP?','Akun ini tidak lagi tersedia untuk permintaan kode.',()=>mutate('/accounts/'+id,'DELETE',{},()=>state.accounts=state.accounts.filter(a=>a.id!==id)));break;case'request':await sendOtpRequest(id);break;case'request-again':closeModal();await sendOtpRequest(id);break;case'approve':case'reject':if(a==='approve'&&!canApproveRequest(state.requests.find(r=>r.id===id)))throw new Error('Approval tersedia saat sisa kode OTP di atas 10 detik. Tunggu kode baru.');await mutate('/requests/'+id+'/decision','POST',{status:a==='approve'?'approved':'rejected'},()=>{const r=state.requests.find(r=>r.id===id);r.status=a==='approve'?'approved':'rejected';r.expires_at=new Date((Math.floor(Date.now()/30000)+1)*30000).toISOString();});renderPage();break;case'copy-otp':await copyOtp(id);break;case'copy-account-otp':await copyManagerOtp(id);break;case'export-otp':await exportSelectedOtp();break;case'download-otp-export':downloadOtpExport();break;case'hide-request':await hideOwnRequest(id);break;case'clock-in':await directClockIn();break;case'range':{from=rangeStart(+id);to=today();await loadRecapRange(true);break;}case'load-recap':await loadRecap();break;case'export':exportCSV();break;case'delete-recap':await deleteRecap(id);break;case'delete-recap-range':await deleteRecap();break;case'password':modal('Ganti password',field('PASSWORD LAMA','current','password','','required autocomplete="current-password"')+field('PASSWORD BARU','password','password','','required minlength="1" maxlength="128" autocomplete="new-password"')+'<p class="muted tiny">Semua sesi akan diakhiri setelah password diganti.</p>',async b=>{await api('/password','POST',b);state=null;toast('Password diganti. Silakan masuk kembali.');});break;}}
+async function action(raw,button){const [a,id]=raw.split(':');if(a.startsWith('permission-'))return permissionAction(a,id);if(a==='theme-music'){themeMusic.toggle();return;}if(a.startsWith('background-'))return backgroundAction(a,id);if(a.startsWith('pk-'))return pkAction(a,id);if(['add-leave','edit-leave','cancel-leave'].includes(a)&&(page!=='staff'||!isAdmin()))return;switch(a){case'control-center':controlCenter();break;case'menu-visibility':await changeMenuVisibility(button);break;case'mobile-menu':mobileMenu();break;case'install-app':{const result=await installPwa();if(result==='manual')modal('Pasang OTP Request','<p>Android: buka menu browser lalu pilih Install aplikasi atau Tambahkan ke layar utama.</p><p style="margin-top:12px">iPhone/iPad: buka melalui Safari, tekan Bagikan lalu Tambahkan ke Layar Utama.</p>');break;}case'check-register-name':await checkRegistrationName();break;case'auth-register':authMode='register';renderAuth();break;case'auth-login':authMode='login';renderAuth();break;case'auth-setup':authMode='setup';renderAuth();break;case'close-modal':closeModal();break;case'logout':if(!demo)await api('/logout','POST',{});demo=false;state=null;sessionStorage.removeItem('wdbos-demo');renderAuth();break;case'notifications':{if(!isAdmin())break;const permission=await desktopNotifications.enable();toast(permission==='granted'?'Notifikasi desktop aktif · otomatis ditutup setelah 10 detik.':permission==='denied'?'Notifikasi diblokir. Izinkan notifikasi di pengaturan situs browser.':'Browser ini belum mendukung notifikasi desktop.');break;}case'otp-history':await showOtpHistory(Number(id));break;case'delete-otp-history-range':await deleteOtpHistoryRange();break;case'delete-otp-history':if(isAdmin()&&page==='data-management')await confirmAction('Hapus riwayat OTP?','Permintaan ini akan dihapus permanen dan persetujuan OTP yang masih aktif akan dicabut.',async()=>{await api('/requests/'+id,'DELETE',{});await refresh(true);await loadDataManagement(dataManagementView?.before||today());toast('Riwayat OTP dihapus permanen.');},'Hapus permanen');break;case'auto-approve':await toggleAutoApprove();break;case'refresh':await refresh();toast('Data berhasil diperbarui.');break;case'go-whitelist':go('whitelist');break;case'go-request':go('request');break;case'go-attendance':go('attendance');break;case'add-shift':editShift();break;case'edit-shift':editShift(id);break;case'delete-shift':await confirmAction('Nonaktifkan shift?','Staff pada shift ini tidak dapat Clock In sampai shift diaktifkan kembali.',()=>mutate('/shifts/'+id,'DELETE',{},()=>state.shifts.find(s=>s.id===id).active=false));break;case'register-whitelist':registerWhitelist(id);break;case'add-whitelist':addWhitelist();break;case'delete-whitelist':case'delete-staff':await removeStaffFromDirectory(a==='delete-whitelist'?'whitelist':'staff',id);break;case'data-reload':await loadDataManagement($('#data-before')?.value);break;case'data-cutoff':await loadDataManagement(rangeStart(Number(id)));break;case'data-delete':await purgeDataScope(id);break;case'data-recap':await showCleanupRecap();break;case'data-recap-filter':await showCleanupRecap($('#cleanup-recap-from')?.value,$('#cleanup-recap-to')?.value);break;case'data-requests':await showOtpHistory(0);break;case'data-permissions':await loadPermissionCleanup(Number(id),true);break;case'data-permissions-close':permissionHistoryView=null;renderPage();break;case'data-permission-delete':await deletePermissionHistory(id);break;case'edit-staff':editStaff(id);break;case'add-leave':leaveForm();break;case'edit-leave':leaveForm(id);break;case'cancel-leave':await confirmAction('Batalkan cuti staff?','Jadwal cuti dibatalkan. Atur ulang shift staff melalui menu Staff agar masuk tabel pagi atau malam.',()=>mutate('/leaves/'+id+'/cancel','POST',{},()=>{state.leaves.find(l=>l.id===id).cancelled_at=new Date().toISOString();}));break;case'toggle-category':toggleCategory(id);break;case'add-category':categoryForm();break;case'edit-category':categoryForm(id);break;case'delete-category':if(!isAdmin())return;if(state.accounts.some(a=>a.category_id===id))throw new Error('Kategori masih berisi akun OTP. Pindahkan atau nonaktifkan semua akun terlebih dahulu.');await confirmAction('Arsipkan kategori OTP?', 'Kategori akan diarsipkan. Gunakan Kelola Data untuk menghapus permanen kategori yang tidak lagi memiliki akun OTP.',()=>mutate('/categories/'+id,'DELETE',{},()=>state.categories=state.categories.filter(c=>c.id!==id)));break;case'edit-account':accountForm({...state.accounts.find(a=>a.id===id)},id);break;case'add-account':accountForm();break;case'import-qr':importQR();break;case'recover-otp':openOtpRecovery();break;case'delete-account':await confirmAction('Nonaktifkan akun OTP?','Akun ini tidak lagi tersedia untuk permintaan kode.',()=>mutate('/accounts/'+id,'DELETE',{},()=>state.accounts=state.accounts.filter(a=>a.id!==id)));break;case'request':await sendOtpRequest(id);break;case'request-again':closeModal();await sendOtpRequest(id);break;case'approve':case'reject':if(a==='approve'&&!canApproveRequest(state.requests.find(r=>r.id===id)))throw new Error('Approval tersedia saat sisa kode OTP di atas 10 detik. Tunggu kode baru.');await mutate('/requests/'+id+'/decision','POST',{status:a==='approve'?'approved':'rejected'},()=>{const r=state.requests.find(r=>r.id===id);r.status=a==='approve'?'approved':'rejected';r.expires_at=new Date((Math.floor(Date.now()/30000)+1)*30000).toISOString();});renderPage();break;case'copy-otp':await copyOtp(id);break;case'copy-account-otp':await copyManagerOtp(id);break;case'export-otp':await exportSelectedOtp();break;case'download-otp-export':downloadOtpExport();break;case'hide-request':await hideOwnRequest(id);break;case'clock-in':await directClockIn();break;case'range':{from=rangeStart(+id);to=today();await loadRecapRange(true);break;}case'load-recap':await loadRecap();break;case'export':exportCSV();break;case'delete-recap':await deleteRecap(id);break;case'delete-recap-range':await deleteRecap();break;case'password':modal('Ganti password',field('PASSWORD LAMA','current','password','','required autocomplete="current-password"')+field('PASSWORD BARU','password','password','','required minlength="1" maxlength="128" autocomplete="new-password"')+'<p class="muted tiny">Semua sesi akan diakhiri setelah password diganti.</p>',async b=>{await api('/password','POST',b);state=null;toast('Password diganti. Silakan masuk kembali.');});break;}}
 async function loadRecapRange(updateControls=false){
  const request=++recapRequest,userId=state.user.id;
  const dates=new URLSearchParams({from,to});

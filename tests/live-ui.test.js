@@ -221,14 +221,14 @@ test('data management displays only staff activity histories even with a legacy 
  vm.runInContext(`state=demoSeed();normalizeDemo();page='data-management';
   state.archivedStaff=[{id:'archived-user',name:'Archived Example'}];
   dataManagementView={userId:state.user.id,before:'2020-01-01',data:{
-   scopes:[{id:'requests',table:'otp_requests',total:40,eligible:12},{id:'recap',total:8,eligible:3},{id:'leaves',total:1,eligible:0},{id:'audit',total:5,eligible:2},{id:'sessions',total:2,eligible:1},{id:'login-limits',total:3,eligible:2},{id:'inactive-accounts',total:107,eligible:107},{id:'archived-categories',total:5,eligible:5},{id:'inactive-shifts',total:2,eligible:2}],
+   scopes:[{id:'requests',table:'otp_requests',total:40,eligible:12},{id:'recap',total:8,eligible:3},{id:'leaves',total:1,eligible:0},{id:'permissions',total:10,eligible:4},{id:'audit',total:5,eligible:2},{id:'sessions',total:2,eligible:1},{id:'login-limits',total:3,eligible:2},{id:'inactive-accounts',total:107,eligible:107},{id:'archived-categories',total:5,eligible:5},{id:'inactive-shifts',total:2,eligible:2}],
    inventory:[{table:'staff',total:6},{table:'app_setup',total:1}],archivedStaff:1}};
  `,ctx);
  const html=vm.runInContext('dataManagementPage()',ctx);
  assert.match(html,/Hapus permanen/);
- assert.deepEqual([...html.matchAll(/data-action="data-delete:([^"]+)"/g)].map(m=>m[1]),['requests','recap','leaves','audit']);
+ assert.deepEqual([...html.matchAll(/data-action="data-delete:([^"]+)"/g)].map(m=>m[1]),['requests','recap','leaves','permissions','audit']);
  assert.match(html,/data-delete:leaves" disabled/);
- assert.match(html,/metric-value [^"]*">54</);assert.match(html,/metric-value [^"]*">17</);
+ assert.match(html,/metric-value [^"]*">64</);assert.match(html,/metric-value [^"]*">21</);
  assert.doesNotMatch(html,/Data lainnya|Staff diarsipkan|Akun OTP nonaktif|Kategori OTP diarsipkan|Shift nonaktif|Sesi login kedaluwarsa|Catatan batas login/);
  vm.runInContext("globalThis.confirmed=0;confirmAction=()=>{confirmed++};",ctx);
  await vm.runInContext("purgeDataScope('inactive-accounts')",ctx);
@@ -588,4 +588,16 @@ test('IZIN is available for every role, Kelola Izin is manager-only, and timer U
   assert.equal(vm.runInContext("allowedNav(['permission'])",ctx),true);
   assert.equal(vm.runInContext("allowedNav(['permission-management'])",ctx),['CS LINE','KAPTEN KASIR'].includes(role));
  }
+});
+
+test('shared active permission list and buttons appear on IZIN; management uses cards',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();state.user.role='KASIR';page='permission';permissionKey=currentPermissionKey();permissionData={rules:[{role:'KASIR',max_concurrent:2,max_minutes:15,max_daily:4,occupied:1}],types:[{id:'t',name:'Merokok',active:true}],active:[{id:'other',staff_id:'someone-else',staff_name:'Staff Lain',role:'CS LC',type_name:'Toilet',max_minutes:15,started_at:new Date(Date.now()-120000).toISOString()}],history:[],daily:{used:0}};permissionSelection='t';",ctx);
+ let html=vm.runInContext('permissionPage()',ctx);
+ assert.match(html,/Staff sedang izin/);assert.match(html,/Staff Lain/);assert.match(html,/Sudah izin/);assert.match(html,/data-permission-elapsed="other">00:02:00/);
+ assert.match(html,/data-action="permission-select:t" aria-pressed="true"/);assert.doesNotMatch(html,/<select id="permission-type"/);
+ assert.doesNotMatch(html,/permission-manager-end/);
+ vm.runInContext("state.user.role='CS LINE';page='permission-management';permissionKey=currentPermissionKey();",ctx);
+ html=vm.runInContext('permissionManagementPage()',ctx);
+ assert.match(html,/permission-type-card/);assert.doesNotMatch(html,/<table|Staff sedang izin|Riwayat izin staff/);
 });

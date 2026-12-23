@@ -812,7 +812,7 @@ test('maintenance is limited to daily activity; permanent purge respects cutoff,
  const preview=async()=>await(await call('/data-management?before='+before,'GET',null,manager)).json();
  await assert.rejects(call('/data-management?before='+before,'GET',null,cashier),/Akses khusus/);
  const freshAudit=crypto.randomUUID();await db.query("INSERT INTO audit_log(id,staff_id,action,created_at) VALUES($1,$2,'general.fixture',$3)",[freshAudit,member.id,new Date(Date.now()-1000).toISOString()]);
- const first=await preview();assert.deepEqual(first.scopes.map(s=>s.id),['requests','recap','leaves','audit']);assert.deepEqual(first.inventory,[]);assert.equal(first.archivedStaff,null);
+ const first=await preview();assert.deepEqual(first.scopes.map(s=>s.id),['requests','recap','leaves','permissions','audit']);assert.deepEqual(first.inventory,[]);assert.equal(first.archivedStaff,null);
  const eligible=(data,id)=>data.scopes.find(s=>s.id===id).eligible;
  const del=async id=>{const fresh=await preview();return await(await call('/data-management/'+id,'DELETE',{before,confirm:true,expected:eligible(fresh,id),auditBefore:fresh.auditBefore},manager)).json();};
  assert(eligible(first,'requests')>=1);assert(eligible(first,'recap')>=1);

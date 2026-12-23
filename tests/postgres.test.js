@@ -74,7 +74,7 @@ test('Supabase SQL creates private schema and supports setup/login/state with th
   assert(!removed.staff.some(s=>s.id===st.id));assert(removed.archivedStaff.some(s=>s.id===st.id));
   await sql.query("INSERT INTO sessions VALUES('expired-test',$1,'2020-01-01')",[st.id]);
   const inventory=await(await req('/data-management?before=2020-01-02')).json();
- assert.deepEqual(inventory.scopes.map(s=>s.id),['requests','recap','leaves','audit']);
+ assert.deepEqual(inventory.scopes.map(s=>s.id),['requests','recap','leaves','permissions','audit']);
  assert.deepEqual(inventory.inventory,[]);
  await assert.rejects(req('/data-management/sessions','DELETE',{expected:1,confirm:true}),e=>e.status===404);
  assert.equal((await sql.query("SELECT token_hash FROM sessions WHERE token_hash='expired-test'")).length,1);

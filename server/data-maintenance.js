@@ -4,6 +4,7 @@ export const cleanupScopes=Object.freeze({
  'requests':{table:'otp_requests',date:true,where:`t.created_at < ${cutoff} AND NOT (t.status IN ('pending','approved') AND t.expires_at>now())`},
  'recap':{table:'attendance',date:true,where:'t.work_date < $1::date'},
  'leaves':{table:'staff_leaves',date:true,where:"t.end_date < $1::date OR t.cancelled_at < "+cutoff},
+ 'permissions':{table:'staff_permissions',date:true,where:`t.ended_at IS NOT NULL AND t.started_at < ${cutoff}`},
  'audit':{table:'audit_log',snapshot:true,where:`t.created_at <= $1::timestamptz AND NOT EXISTS (SELECT 1 FROM staff_leaves l WHERE t.action='leave.shift-released:'||l.id::text)
  AND NOT EXISTS (SELECT 1 FROM otp_requests r WHERE t.action='otp.viewed:'||r.id::text)`}
 });

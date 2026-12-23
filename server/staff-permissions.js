@@ -8,7 +8,8 @@ const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
 // Count a permission on its start date, using midnight-to-midnight WIB.
 const wibStart="(date_trunc('day',statement_timestamp() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')";
 const wibNext="((date_trunc('day',statement_timestamp() AT TIME ZONE 'Asia/Jakarta') + interval '1 day') AT TIME ZONE 'Asia/Jakarta')";
-const dailyCount=staffId=>`(SELECT count(*)::int FROM staff_permissions d WHERE d.staff_id=${staffId} AND d.started_at>=${wibStart} AND d.started_at<${wibNext})`;
+const wibDate="(statement_timestamp() AT TIME ZONE 'Asia/Jakarta')::date";
+const dailyCount=staffId=>`((SELECT count(*)::int FROM staff_permissions d WHERE d.staff_id=${staffId} AND d.started_at>=${wibStart} AND d.started_at<${wibNext}) + COALESCE((SELECT deleted_count FROM staff_permission_deleted_daily c WHERE c.staff_id=${staffId} AND c.work_date=${wibDate}),0))`;
 const nameOf=v=>{
  if(typeof v!=='string'||!v.trim()||v.trim().length>80)fail('Nama jenis izin wajib diisi (maksimal 80 karakter).');
  return v.trim().replace(/\s+/g,' ');
@@ -30,11 +31,40 @@ export async function handleStaffPermissions(request,sql,user,admin,b){
       (SELECT count(*)::int FROM staff_permissions p WHERE p.role=r.role AND p.ended_at IS NULL) AS occupied
       FROM staff_permission_rules r WHERE $1::boolean OR r.role=$2 ORDER BY r.role`,[all,user.role]),
     q('SELECT id,name,active FROM staff_permission_types WHERE active OR $1::boolean ORDER BY lower(name),id',[all]),
-    q('SELECT * FROM staff_permissions WHERE ended_at IS NULL AND ($1::boolean OR staff_id=$2) ORDER BY started_at,id',[all,user.id]),
+    q('SELECT id,staff_id,staff_name,role,type_name,max_minutes,started_at FROM staff_permissions WHERE ended_at IS NULL ORDER BY started_at,id'),
     q('SELECT * FROM staff_permissions WHERE ended_at IS NOT NULL AND ($1::boolean OR staff_id=$2) ORDER BY started_at DESC,id LIMIT 100',[all,user.id]),
     q(`SELECT ${dailyCount('$1')} AS used,to_char(statement_timestamp() AT TIME ZONE 'Asia/Jakarta','YYYY-MM-DD') AS date`,[user.id])
    ],{readOnly:true,isolationLevel:'Repeatable Read'});
    return json({rules,types,active,history,daily:daily[0],serverTime:Date.now()});
+  }
+  if(p==='/api/permissions/history'&&m==='GET'){
+   admin();
+   const offset=Number(new URL(request.url).searchParams.get('offset')||0);
+   if(!integer(offset,0,10000000))fail('Halaman riwayat tidak valid.');
+   const [rows,counts]=await sql.transaction([
+    q('SELECT * FROM staff_permissions WHERE ended_at IS NOT NULL ORDER BY started_at DESC,id LIMIT 50 OFFSET $1',[offset]),
+    q('SELECT count(*)::int AS total FROM staff_permissions WHERE ended_at IS NOT NULL')
+   ],{readOnly:true,isolationLevel:'Repeatable Read'});
+   return json({rows,total:counts[0].total});
+  }
+  const historyItem=p.match(/^\/api\/permissions\/history\/([^/]+)$/);
+  if(historyItem&&m==='DELETE'){
+   admin();
+   if(!uuid(historyItem[1])||b?.confirm!==true)fail('ID izin atau konfirmasi penghapusan tidak valid.');
+   const [rows]=await write(q(`WITH removed AS (
+    DELETE FROM staff_permissions WHERE id=$1 AND ended_at IS NOT NULL
+    RETURNING staff_id,started_at
+   ), counted AS (
+    INSERT INTO staff_permission_deleted_daily AS c(staff_id,work_date,deleted_count)
+    SELECT staff_id,(started_at AT TIME ZONE 'Asia/Jakarta')::date,1 FROM removed
+    WHERE started_at>=${wibStart} AND started_at<${wibNext}
+    ON CONFLICT(staff_id,work_date) DO UPDATE SET deleted_count=c.deleted_count+1
+   ), logged AS (
+    INSERT INTO audit_log(id,staff_id,action)
+    SELECT gen_random_uuid(),$2,'maintenance.deleted:permissions:1' FROM removed
+   ) SELECT count(*)::int AS deleted FROM removed`,[historyItem[1],user.id]));
+   if(!rows[0]?.deleted)fail('Riwayat tidak ditemukan atau izin masih aktif.',409);
+   return json({ok:true,deleted:rows[0].deleted});
   }
   if(p==='/api/permissions/start'&&m==='POST'){
    if(!uuid(b?.type_id))fail('Pilih jenis izin terlebih dahulu.');
