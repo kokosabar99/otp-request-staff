@@ -1,7 +1,10 @@
 import {build} from 'esbuild';
+import {versionFrontend} from './version-frontend.mjs';
 import {cp,mkdir,rm,writeFile} from 'node:fs/promises';
 await rm('pages-dist',{recursive:true,force:true});await mkdir('pages-dist',{recursive:true});
 await cp('public','pages-dist',{recursive:true});
+const revision=await versionFrontend();
+console.log('Frontend release:',revision);
 await build({
  entryPoints:['server/worker.js'],
  bundle:true,
