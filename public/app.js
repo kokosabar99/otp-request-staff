@@ -97,8 +97,20 @@ function canUseMenu(id,role){
  return ['KAPTEN KASIR','CS LINE'].includes(role)||['attendance','request','shift'].includes(id);
 }
 const canDeletePkCategories=role=>state?.menuVisibility?.[role+':pk-category-delete']??isManagerRole(role);
-function menuVisible(id,role){if(id==='pk-category-delete')return canDeletePkCategories(role);return state?.menuVisibility?.[role+':'+id]??canUseMenu(id,role);}
-function allowedNav([id]){if(id==='permission'||id==='permission-management')return canUseMenu(id,state?.user.role);if(id==='background')return isManagerRole(state?.user.role);return Boolean(id)&&(!['pk','data-management'].includes(id)||canUseMenu(id,state?.user.role))&&(state?.isMasterAdmin===true||menuVisible(id,state?.user.role));}
+const managerOnlyMenu=id=>['permission-management','background','data-management'].includes(id);
+const fixedMenuOff=(id,role)=>managerOnlyMenu(id)&&!isManagerRole(role);
+function menuVisible(id,role){
+ if(id==='pk-category-delete')return canDeletePkCategories(role);
+ if(fixedMenuOff(id,role))return false;
+ return state?.menuVisibility?.[role+':'+id]??canUseMenu(id,role);
+}
+function allowedNav([id]){
+ const role=state?.user.role;
+ if(!id||fixedMenuOff(id,role)||(id==='pk'&&!canUseMenu(id,role)))return false;
+ // An active permission must remain accessible until staff return, even when hidden.
+ if(id==='permission'&&state?.ownPermissionActive)return true;
+ return state?.isMasterAdmin===true||menuVisible(id,role);
+}
 function canOpenControlCenter(){return allowedNav(['control-center']);}
 function defaultPage(){
  const preferred=isAdmin()?'dashboard':'attendance';
@@ -107,12 +119,13 @@ function defaultPage(){
 function controlCenter(){
  if(!canOpenControlCenter()||savingMenuVisibility)return;
  const roles=['CS LINE','KAPTEN KASIR','CS LC','KASIR'];
- const rows=[...navs.filter(n=>!['background','permission','permission-management'].includes(n[0])),['pk-category-delete','Hapus Kategori PK'],['control-center','Control Center']].map(([id,label])=>`<tr><th scope="row">${label}</th>${roles.map(role=>{
+ const rows=[...navs,['pk-category-delete','Hapus Kategori PK'],['control-center','Control Center']].map(([id,label])=>`<tr><th scope="row">${label}</th>${roles.map(role=>{
   const enabled=menuVisible(id,role);
+  if(fixedMenuOff(id,role))return '<td><button type="button" class="menu-visibility-switch" role="switch" aria-label="'+label+' untuk '+role+' (khusus pengelola)" aria-checked="false" data-menu="'+id+'" data-role="'+role+'" title="Khusus Kapten Kasir dan CS Line" disabled>OFF</button></td>';
   if(id==='pk-category-delete'&&!isAdmin())return `<td>${enabled?'ON':'OFF'}</td>`;
   return `<td><button type="button" class="menu-visibility-switch" role="switch" aria-label="${label} untuk ${role}" aria-checked="${enabled}" data-action="menu-visibility" data-role="${role}" data-menu="${id}">${enabled?'ON':'OFF'}</button></td>`;
  }).join('')}</tr>`).join('');
- modal('Control Center',`<p class="muted control-center-note">Atur menu yang tampil untuk tiap role. Perubahan langsung tersimpan. Izin akses tiap role tetap berlaku.</p>
+ modal('Control Center',`<p class="muted control-center-note">Atur menu yang tampil untuk tiap role. Perubahan langsung tersimpan. Menu khusus pengelola tetap dibatasi. IZIN yang masih aktif tetap dapat diselesaikan meskipun menu dinonaktifkan.</p>
   <div class="control-center-table"><table><thead><tr><th scope="col">Menu</th>${roles.map(role=>`<th scope="col">${role}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table></div>`);
  $('#modal-root .modal').classList.add('control-center-modal');
 }
@@ -161,8 +174,8 @@ async function refresh(silent=false){
    if(!previous||previous.user.id!==next.user.id||previous.accountsVersion!==next.accountsVersion)throw new Error('Data akun perlu dimuat ulang.');
    next.accounts=previous.accounts;
   }
-  const oldMenus=JSON.stringify(state?.menuVisibility||{}),wasMaster=state?.isMasterAdmin;desktopNotifications.sync(next);state=next;acceptAttendanceTime(next.serverTime);if(previous?.user.id===next.user.id&&(previous?.background?.revision||0)>(next.background?.revision||0))state.background=previous.background;acceptBackground(state.background);requestSyncVersion='';restorePage();
-  if(!silent||oldMenus!==JSON.stringify(state.menuVisibility||{})||wasMaster!==state.isMasterAdmin)render();
+  const oldMenus=JSON.stringify(state?.menuVisibility||{}),wasMaster=state?.isMasterAdmin,wasOwnPermission=!!state?.ownPermissionActive;desktopNotifications.sync(next);state=next;acceptAttendanceTime(next.serverTime);if(previous?.user.id===next.user.id&&(previous?.background?.revision||0)>(next.background?.revision||0))state.background=previous.background;acceptBackground(state.background);requestSyncVersion='';restorePage();
+  if(!silent||oldMenus!==JSON.stringify(state.menuVisibility||{})||wasMaster!==state.isMasterAdmin||wasOwnPermission!==!!state.ownPermissionActive)render();
  }finally{fullRefreshes--;}
 }
 
@@ -996,9 +1009,15 @@ async function loadPermissions(force=false){
   if(version!==permissionVersion||currentPermissionKey()!==key)return;
   permissionOffset=result.serverTime-Date.now();
   const changed=permissionError||!permissionData||JSON.stringify([result.rules,result.types,result.active,result.history,result.daily])!==JSON.stringify([permissionData.rules,permissionData.types,permissionData.active,permissionData.history,permissionData.daily]);
+  const wasVisible=allowedNav(['permission']);
+  const ownActive=result.active.some(p=>p.staff_id===state.user.id);
+  if(!!state.ownPermissionActive!==ownActive){state.ownPermissionActive=ownActive;refreshVersion++;}
   permissionData=result;permissionError='';
   if(!result.types.some(t=>t.active&&t.id===permissionSelection))permissionSelection='';
-  if(changed&&!$('#modal-root').children.length)renderPage();
+  if(!$('#modal-root').children.length){
+   if(wasVisible!==allowedNav(['permission']))render();
+   else if(changed)renderPage();
+  }
  }catch(e){
   if(version!==permissionVersion||currentPermissionKey()!==key)return;
   if(e.status===401){renderAuth();return;}
@@ -1104,8 +1123,9 @@ async function permissionMutation(path,method,body,message){
  // Avoid repainting a settings modal or losing focus while saving.
  if(!$('#modal-root').children.length)renderPage();
  try{
-  await api(path,method,body);
+  const result=await api(path,method,body);
   if(currentPermissionKey()===key){
+   if(path==='/permissions/start'&&result.permission?.staff_id===state.user.id){state.ownPermissionActive=true;refreshVersion++;}
    permissionSelection='';await loadPermissions(true);
    toast(message);
   }

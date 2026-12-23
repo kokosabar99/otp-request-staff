@@ -19,7 +19,7 @@ const liveChatRequest = `(r.status NOT IN ('rejected','cancelled') OR ${otpViewe
 const managers=['KAPTEN KASIR','CS LINE'];
 const roles=[...managers,'CS LC','KASIR'];
 const pkRoles=[...managers,'CS LC'];
-const menuIds=['dashboard','otp','shift','whitelist','staff','recap','attendance','request','live-chat','data-management'];
+const menuIds=['dashboard','otp','shift','whitelist','staff','recap','attendance','permission','permission-management','request','live-chat','data-management','background'];
 function fail(message,status=400){throw Object.assign(new Error(message),{status});}
 const json=(data,status=200,headers={})=>Response.json(data,{status,headers:{'Cache-Control':'no-store',...headers}});
 const uuid=x=>typeof x==='string'&&/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(x);
@@ -107,6 +107,7 @@ export async function api(request,env,sql){
   const valid=roles.includes(role)&&(['control-center','pk','pk-category-delete'].includes(menu)||menuIds.includes(menu));
   if(!valid||typeof enabled!=='boolean')fail('Pengaturan menu tidak valid.');
   if(menu==='pk-category-delete')admin();
+  if(enabled&&['permission-management','background','data-management'].includes(menu)&&!managers.includes(role))fail('Menu ini khusus Kapten Kasir dan CS Line.',403);
   const key=role+':'+menu;
   try{
    const [settings]=await query(`UPDATE app_setup
@@ -191,7 +192,7 @@ export async function api(request,env,sql){
    sql.query("SELECT * FROM attendance WHERE work_date >= (now() AT TIME ZONE 'Asia/Jakarta')::date-1 AND($1::boolean OR staff_id=$2) ORDER BY clock_in DESC",[isAdmin,user.id]),
    sql.query(isAdmin?"SELECT * FROM otp_requests WHERE (status='pending' AND expires_at>now() OR created_at>now()-interval '1 day') ORDER BY created_at DESC":"SELECT r.* FROM otp_requests r JOIN otp_accounts a ON a.id=r.account_id JOIN categories c ON c.id=a.category_id WHERE r.requester_hidden_at IS NULL AND r.staff_id=$1 AND r.created_at>now()-interval '1 day' AND a.active=true AND c.deleted_at IS NULL AND((c.visibility<>'managers' AND ((a.audience='owner' AND a.owner_id=$1) OR a.audience='all'))) ORDER BY r.created_at DESC",isAdmin?[]:[user.id]),
    sql.query("SELECT l.id,l.staff_id,l.start_date,l.end_date,s.name staff_name,s.role FROM staff_leaves l JOIN staff s ON s.id=l.staff_id WHERE l.cancelled_at IS NULL AND s.active=true AND l.end_date >= (now() AT TIME ZONE 'Asia/Jakarta')::date ORDER BY l.start_date,l.staff_id",[]),
-   sql.query(`SELECT CASE WHEN $1::boolean THEN otp_auto_approve_by END AS otp_auto_approve_by,to_jsonb(setup)->'menu_visibility' AS menu_visibility,${backgroundMetaSQL} AS background FROM app_setup setup WHERE singleton`,[isAdmin]),
+   sql.query(`SELECT CASE WHEN $1::boolean THEN otp_auto_approve_by END AS otp_auto_approve_by,to_jsonb(setup)->'menu_visibility' AS menu_visibility,EXISTS(SELECT 1 FROM staff_permissions p WHERE p.staff_id=$2 AND p.ended_at IS NULL) AS own_permission_active,${backgroundMetaSQL} AS background FROM app_setup setup WHERE singleton`,[isAdmin,user.id]),
    sql.query(isAdmin?'SELECT NULL WHERE false':`SELECT u.name,u.role,s.name AS shift_name,s.start_time,s.end_time
     FROM staff u JOIN shifts s ON s.id=u.shift_id
     WHERE u.active AND s.active AND NOT EXISTS(
@@ -236,7 +237,7 @@ export async function api(request,env,sql){
    SELECT name,shift,numbers,"firstRequests" FROM live_chat_rows
    ORDER BY shift,sort_number NULLS LAST,name,staff_id`:'SELECT NULL WHERE false',['CS LINE','KAPTEN KASIR','CS LC'].includes(user.role)?[Date.now()]:[])
   ],{readOnly:true});const {_masterAdminId,...menuVisibility}=settings[0]?.menu_visibility||{};
-  return json({user,background:settings[0]?.background||null,isMasterAdmin:isAdmin&&_masterAdminId===user.id,menuVisibility,autoApprove:!!settings[0]?.otp_auto_approve_by,shifts,staff:staff.filter(s=>!s.archived_at),archivedStaff:staff.filter(s=>s.archived_at).map(({id,name,role})=>({id,name,role})),whitelist,categories,accountsVersion:accountResult[0].version,accounts:accountResult[0].accounts===null?null:accountResult[0].accounts.map(a=>({...a,lockedLegacy:a.legacy_encrypted&&!env.LEGACY_OTP_ENCRYPTION_KEY})),attendance,requests,leaves,shiftRoster,liveChat:liveChatRows.filter(row=>row.numbers!==null),liveChatPending:liveChatRows.filter(row=>row.numbers===null).map(({name,shift})=>({name,shift})),hiddenRequestLocks:await hiddenRequestLocks(),serverTime:Date.now()});
+  return json({user,background:settings[0]?.background||null,isMasterAdmin:isAdmin&&_masterAdminId===user.id,ownPermissionActive:!!settings[0]?.own_permission_active,menuVisibility,autoApprove:!!settings[0]?.otp_auto_approve_by,shifts,staff:staff.filter(s=>!s.archived_at),archivedStaff:staff.filter(s=>s.archived_at).map(({id,name,role})=>({id,name,role})),whitelist,categories,accountsVersion:accountResult[0].version,accounts:accountResult[0].accounts===null?null:accountResult[0].accounts.map(a=>({...a,lockedLegacy:a.legacy_encrypted&&!env.LEGACY_OTP_ENCRYPTION_KEY})),attendance,requests,leaves,shiftRoster,liveChat:liveChatRows.filter(row=>row.numbers!==null),liveChatPending:liveChatRows.filter(row=>row.numbers===null).map(({name,shift})=>({name,shift})),hiddenRequestLocks:await hiddenRequestLocks(),serverTime:Date.now()});
  }
  // Count only staff activity histories; accounts and system records are not cleanup scopes.
  if(p==='/api/data-management'&&m==='GET'){

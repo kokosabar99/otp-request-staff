@@ -163,6 +163,8 @@ test('menu visibility updates mobile navigation and falls back when every menu i
  assert(html.includes('data-page="live-chat"'));
  assert.equal(vm.runInContext('defaultPage()',ctx),'shift');
  vm.runInContext(`state.menuVisibility=Object.fromEntries(navs.map(([id])=>['KASIR:'+id,false]));`,ctx);
+ assert.equal(vm.runInContext('defaultPage()',ctx),'');
+ vm.runInContext('state.ownPermissionActive=true',ctx);
  assert.equal(vm.runInContext('defaultPage()',ctx),'permission');
 });
 
@@ -600,4 +602,24 @@ test('shared active permission list and buttons appear on IZIN; management uses 
  vm.runInContext("state.user.role='CS LINE';page='permission-management';permissionKey=currentPermissionKey();",ctx);
  html=vm.runInContext('permissionManagementPage()',ctx);
  assert.match(html,/permission-type-card/);assert.doesNotMatch(html,/<table|Staff sedang izin|Riwayat izin staff/);
+});
+
+test('Control Center includes every menu with functional role visibility and safe permission return',async()=>{
+ const ctx=await context();
+ vm.runInContext("state=demoSeed();normalizeDemo();state.user.role='CS LINE';state.menuVisibility={};modal=(title,body)=>{globalThis.centerHtml=body;};document.querySelector=()=>({classList:{add(){}}});controlCenter();",ctx);
+ const html=vm.runInContext('centerHtml',ctx);
+ for(const id of ['permission','permission-management','background']){
+  assert.equal([...html.matchAll(new RegExp('data-menu="'+id+'"','g'))].length,4);
+ }
+ assert.match(html,/data-menu="permission-management" data-role="KASIR"[^>]*disabled>OFF/);
+ assert.match(html,/data-role="CS LINE" data-menu="permission-management">ON/);
+ assert.match(html,/data-role="KASIR" data-menu="permission">ON/);
+ vm.runInContext("state.menuVisibility={'CS LINE:permission':false,'CS LINE:permission-management':false,'CS LINE:background':false};",ctx);
+ for(const id of ['permission','permission-management','background'])assert.equal(vm.runInContext("allowedNav(['"+id+"'])",ctx),false);
+ vm.runInContext("state.ownPermissionActive=true",ctx);
+ assert.equal(vm.runInContext("allowedNav(['permission'])",ctx),true);
+ vm.runInContext("state.ownPermissionActive=false;state.isMasterAdmin=true",ctx);
+ for(const id of ['permission','permission-management','background'])assert.equal(vm.runInContext("allowedNav(['"+id+"'])",ctx),true);
+ vm.runInContext("state.isMasterAdmin=false;state.user.role='KASIR';state.menuVisibility={'KASIR:permission':false,'KASIR:permission-management':true,'KASIR:background':true};",ctx);
+ assert.equal(vm.runInContext("allowedNav(['permission-management'])||allowedNav(['background'])||allowedNav(['permission'])",ctx),false);
 });

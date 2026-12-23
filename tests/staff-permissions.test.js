@@ -182,3 +182,27 @@ test('bulk cleanup deletes only completed permissions started before cutoff',asy
  assert((await call('b','')).active.some(r=>r.id===active));
  await call('captain','/'+active+'/end','POST',{});
 });
+
+test('Control Center persists all new menu switches, protects manager-only roles, and active return remains available',async()=>{
+ await db.query('INSERT INTO app_setup(singleton) VALUES(true) ON CONFLICT DO NOTHING');
+ const req=async(who,path,method='GET',body)=>{
+  const response=await api(new Request('https://dashboard.test/api'+path,{method,headers:{Origin:'https://dashboard.test',Cookie:'__Host-wdbos='+people[who].token,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),{},sql);
+  return response.json();
+ };
+ await assert.rejects(req('b','/menu-visibility','PUT',{role:'KASIR',menu:'permission',enabled:false}),/Control Center/);
+ for(const menu of ['permission','permission-management','background']){
+  const role=menu==='permission'?'KASIR':'CS LINE';
+  await req('captain','/menu-visibility','PUT',{role,menu,enabled:false});
+  assert.equal((await req('line','/state')).menuVisibility[role+':'+menu],false);
+ }
+ for(const menu of ['permission-management','background'])await assert.rejects(req('captain','/menu-visibility','PUT',{role:'KASIR',menu,enabled:true}),/khusus/);
+ const type=(await call('b','')).types[0];
+ await call('captain','/rules','PUT',{role:'KASIR',max_concurrent:2,max_minutes:15,max_daily:0});
+ await req('captain','/menu-visibility','PUT',{role:'KASIR',menu:'permission',enabled:true});
+ const p=(await call('b','/start','POST',{type_id:type.id})).permission;
+ await req('captain','/menu-visibility','PUT',{role:'KASIR',menu:'permission',enabled:false});
+ const active=await req('b','/state');
+ assert.equal(active.ownPermissionActive,true);assert.equal(active.menuVisibility['KASIR:permission'],false);
+ await call('b','/'+p.id+'/end','POST',{});
+ assert.equal((await req('b','/state')).ownPermissionActive,false);
+});
